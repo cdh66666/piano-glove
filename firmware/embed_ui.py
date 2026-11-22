@@ -1,5 +1,6 @@
 """Embed the same offline training UI served by the desktop bridge."""
 from pathlib import Path
+import gzip
 Import('env')
 root = Path(env['PROJECT_DIR'])
 phone = root / 'phone-ui'
@@ -10,8 +11,9 @@ for name, variable in [('software.html','SOFTWARE_HTML'),('software.js','SOFTWAR
     if legacy and not source.is_file():
         continue
     value = source.read_bytes().decode('utf-8')
-    assert ')PGLUI"' not in value
-    parts.append(f'const char {variable}[] PROGMEM=R"PGLUI({value})PGLUI";\n')
+    # Pages are sent compressed (about 1/3): much less air time on a busy channel.
+    packed = gzip.compress(value.encode('utf-8'), 9, mtime=0)
+    parts.append(f'const uint8_t {variable}_GZ[] PROGMEM={{{",".join(map(str, packed))}}};\n')
 target = root / 'src' / 'software_ui.h'
 text = ''.join(parts)
 if not target.exists() or target.read_text(encoding='utf-8') != text:

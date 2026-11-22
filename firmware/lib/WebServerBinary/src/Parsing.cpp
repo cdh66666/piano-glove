@@ -44,12 +44,12 @@ static const char filename[] PROGMEM = "filename";
 #include "WebServerTiming.h"
 
 bool WebServer::_readRequestLine(WiFiClient&client,String&line){
-  if(!webservertiming::line(client,line,2048,_requestStarted,HTTP_MAX_DATA_WAIT,[]{return millis();},[]{delay(1);},[this]{_serviceWait();}))return false;
+  (void)client;if(!webservertiming::line(_reader,line,2048,_requestStarted,HTTP_MAX_DATA_WAIT,[]{return millis();},[]{delay(1);},[this]{_serviceWait();}))return false;
   _requestHeaderBytes+=line.length()+2;return _requestHeaderBytes<=8192;
 }
 char* WebServer::_readRequestBody(WiFiClient&client,size_t length,size_t&received){
-  received=0;char*buffer=(char*)malloc(length+1);if(!buffer)return nullptr;
-  if(!webservertiming::body(client,buffer,length,received,_requestStarted,HTTP_MAX_POST_WAIT,[]{return millis();},[]{delay(1);},[this]{_serviceWait();})){free(buffer);return nullptr;}
+  (void)client;received=0;char*buffer=(char*)malloc(length+1);if(!buffer)return nullptr;
+  if(!webservertiming::body(_reader,buffer,length,received,_requestStarted,HTTP_MAX_POST_WAIT,[]{return millis();},[]{delay(1);},[this]{_serviceWait();})){free(buffer);return nullptr;}
   return buffer;
 }
 

@@ -286,72 +286,128 @@ void WebServer::serveStatic(const char* uri, FS& fs, const char* path, const cha
     _addRequestHandler(new StaticRequestHandler(fs, path, uri, cache_header));
 }
 
+// ---- connections -------------------------------------------------------
+// One weak phone used to hold the whole Arduino loop (servo feedback, USB and
+// every other phone) while its page trickled out, and each empty browser
+// preconnect cost 150 ms. All sockets are now polled without waiting, and
+// connections stay open: a lost SYN costs seconds, a lost data packet does not.
+void WebServer::_closeConnection(Connection& connection){
+  connection.client.stop();connection.client=WiFiClient();
+  std::string().swap(connection.in);std::string().swap(connection.out);
+  connection.producer=nullptr;connection.flash=nullptr;connection.flashLeft=0;connection.outAt=0;
+  connection.open=connection.responding=connection.keep=connection.chunked=false;
+}
+
+bool WebServer::_acceptConnection(){
+  if(!_server.hasClient())return false;
+  Connection* slot=nullptr;
+  for(auto&c:_connections)if(!c.open){slot=&c;break;}
+  if(!slot){ // evict the longest-idle connection that is not mid-request/response
+    const uint32_t now=millis();uint32_t oldest=0;
+    for(auto&c:_connections)if(!c.responding&&c.in.empty()){const uint32_t age=now-c.active;if(!slot||age>oldest){slot=&c;oldest=age;}}
+    if(!slot)return false; // all busy: leave it in the listen backlog
+    _closeConnection(*slot);
+  }
+  slot->client=_server.available();
+  if(!slot->client){slot->client=WiFiClient();return false;}
+  slot->open=true;slot->active=millis();
+  return true;
+}
+
+bool WebServer::_receive(Connection& c){
+  const int socket=c.client.fd();if(socket<0){_closeConnection(c);return false;}
+  bool progress=false;char buffer[512];
+  for(int i=0;i<4;++i){
+    const int got=::recv(socket,buffer,sizeof(buffer),MSG_DONTWAIT);
+    if(got>0){if(c.in.empty())c.requestAt=millis();c.in.append(buffer,got);c.active=millis();progress=true;
+      if(c.in.size()>webservertiming::maximumRequestBytes){_closeConnection(c);return true;}
+      if(got<int(sizeof(buffer)))break;continue;}
+    if(got==0){_closeConnection(c);return true;} // peer closed
+    if(errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR){_closeConnection(c);return true;}
+    break;
+  }
+  return progress;
+}
+
+void WebServer::_process(Connection& c){
+  const std::string request=std::move(c.in);c.in.clear();
+  _reader.data=&request;_reader.at=0;
+  _current=&c;_currentClient=c.client;c.responding=true;c.chunked=false;
+  c.keep=webservertiming::wantsKeepAlive(request.data(),webservertiming::headerEnd(request.data(),request.size()));
+  _requestStarted=millis();_requestHeaderBytes=0;_chunked=false;
+  if(_parseRequest(_currentClient)){
+    _contentLength=CONTENT_LENGTH_NOT_SET;
+    _handleRequest();
+  }else c.keep=false;
+  // Pipelined bytes of the next request, if any.
+  if(_reader.at<request.size())c.in.assign(request,_reader.at,std::string::npos);
+  _reader.data=nullptr;_current=nullptr;_currentClient=WiFiClient();_currentUpload.reset();c.active=millis();
+}
+
+// One nonblocking pass. Returns true when bytes moved or the response ended.
+bool WebServer::_transmit(Connection& c){
+  const int socket=c.client.fd();if(socket<0){_closeConnection(c);return true;}
+  bool progress=false;
+  for(int i=0;i<3;++i){
+    if(c.outAt>=c.out.size()){
+      c.out.clear();c.outAt=0;
+      if(!c.flashLeft&&c.producer){
+        std::string block;bool ok=true;const bool more=c.producer(block,ok);
+        if(!ok){_closeConnection(c);return true;}
+        if(c.chunked){char size[12];if(!block.empty()){snprintf(size,sizeof(size),"%x\r\n",unsigned(block.size()));c.out=size;c.out+=block;c.out+="\r\n";}if(!more)c.out+="0\r\n\r\n";}
+        else c.out=std::move(block);
+        if(!more)c.producer=nullptr;
+      }
+    }
+    const char*data;size_t left;
+    const bool fromOut=c.outAt<c.out.size();
+    if(fromOut){data=c.out.data()+c.outAt;left=c.out.size()-c.outAt;}
+    else if(c.flashLeft){data=c.flash;left=c.flashLeft;}
+    else if(c.producer)continue;
+    else{ // complete
+      if(!c.keep){_closeConnection(c);return true;}
+      std::string().swap(c.out);c.outAt=0;c.responding=false;c.active=millis();return true;
+    }
+    const size_t amount=left>1436?1436:left;
+    const int sent=::send(socket,data,amount,MSG_DONTWAIT);
+    if(sent>0){progress=true;c.active=millis();if(fromOut)c.outAt+=sent;else{c.flash+=sent;c.flashLeft-=sent;}continue;}
+    if(sent<0&&(errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR))break;
+    _closeConnection(c);return true;
+  }
+  return progress;
+}
+
 void WebServer::handleClient() {
-  if (_currentStatus == HC_NONE) {
-    _currentClient = _server.available();
-    if (!_currentClient) {
-      if (_nullDelay) {
-        delay(1);
-      }
-      return;
+  bool progress=false;
+  for(int i=0;i<2&&_acceptConnection();++i)progress=true;
+  for(auto&c:_connections){
+    if(!c.open)continue;
+    if(!c.responding){
+      if(_receive(c))progress=true;
+      if(!c.open)continue;
+      if(webservertiming::requestComplete(c.in.data(),c.in.size())){_process(c);progress=true;}
+      else if(webservertiming::expired(millis(),c.in.empty()?c.active:c.requestAt,c.in.empty()?HTTP_MAX_IDLE_WAIT:HTTP_MAX_DATA_WAIT)){_closeConnection(c);continue;}
     }
-
-    log_v("New client: client.localIP()=%s", _currentClient.localIP().toString().c_str());
-
-    _currentStatus = HC_WAIT_READ;
-    _statusChange = millis();
-  }
-
-  bool keepCurrentClient = false;
-  bool callYield = false;
-
-  if (_currentClient.connected()) {
-    switch (_currentStatus) {
-    case HC_NONE:
-      // No-op to avoid C++ compiler warning
-      break;
-    case HC_WAIT_READ:
-      // Wait for data from client to become available
-      if (_currentClient.available()) {
-        _requestStarted=millis();_requestHeaderBytes=0;_responseStartedValid=false;
-        if (_parseRequest(_currentClient)) {
-          _contentLength = CONTENT_LENGTH_NOT_SET;
-          _handleRequest();
-
-// Fix for issue with Chrome based browsers: https://github.com/espressif/arduino-esp32/issues/3652
-//           if (_currentClient.connected()) {
-//             _currentStatus = HC_WAIT_CLOSE;
-//             _statusChange = millis();
-//             keepCurrentClient = true;
-//           }
-        }
-      } else { // !_currentClient.available()
-        // An empty browser TCP preconnect must not monopolize this single-client
-        // server. Once bytes arrive, parsing uses one cooperative deadline.
-        if (millis() - _statusChange <= 150) {
-          keepCurrentClient = true;
-        }
-        callYield = true;
-      }
-      break;
-    case HC_WAIT_CLOSE:
-      // Wait for client to close the connection
-      if (millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT) {
-        keepCurrentClient = true;
-        callYield = true;
-      }
+    if(c.responding){
+      if(_transmit(c))progress=true;
+      else if(webservertiming::expired(millis(),c.active,HTTP_MAX_SEND_WAIT))_closeConnection(c);
     }
   }
+  if(!progress&&_nullDelay)delay(1);
+}
 
-  if (!keepCurrentClient) {
-    _currentClient = WiFiClient();
-    _currentStatus = HC_NONE;
-    _currentUpload.reset();
-  }
+int WebServer::openConnections() const{int n=0;for(auto&c:_connections)n+=c.open;return n;}
+void WebServer::cancelProducers(){for(auto&c:_connections)if(c.open&&c.producer)_closeConnection(c);}
 
-  if (callYield) {
-    yield();
-  }
+void WebServer::sendProducer(int code,const char* content_type,size_t length,TProducer producer){
+  setContentLength(length);send(code,content_type,"");
+  if(!_current)return;
+  _current->chunked=_chunked;_chunked=false; // the producer writes its own chunk frames
+  _current->producer=std::move(producer);
+}
+void WebServer::send_gzip(int code,const char* content_type,const uint8_t* data,size_t length){
+  sendHeader(F("Content-Encoding"),F("gzip"));
+  send_P(code,content_type,(PGM_P)data,length);
 }
 
 void WebServer::_serviceWait(){
@@ -360,15 +416,14 @@ void WebServer::_serviceWait(){
 }
 
 size_t WebServer::_currentClientWrite(const char*data,size_t length){
-  if(!_responseStartedValid){_responseStarted=millis();_responseStartedValid=true;}
-  auto tryWrite=[this](const char*bytes,size_t count)->int{
-    int socket=_currentClient.fd();if(socket<0)return -2;
-    int result=::send(socket,bytes,count,MSG_DONTWAIT);
-    if(result<0)return errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR?-1:-2;
-    return result==0?-2:result;
-  };
-  size_t sent=webservertiming::write(data,length,_responseStarted,HTTP_MAX_RESPONSE_WAIT,HTTP_MAX_SEND_WAIT,tryWrite,[]{return millis();},[]{delay(1);},[this]{_serviceWait();});
-  if(sent!=length)_currentClient.stop();return sent;
+  if(!_current)return 0;
+  _current->out.append(data,length);return length;
+}
+size_t WebServer::_currentClientWrite_P(PGM_P data,size_t length){
+  if(!_current)return 0;
+  // Flash stays valid: send large pages from it directly instead of copying to RAM.
+  if(length<=1024||_current->flashLeft||_chunked)return _currentClientWrite(data,length);
+  _current->flash=data;_current->flashLeft=length;return length;
 }
 
 void WebServer::close() {
@@ -439,7 +494,9 @@ void WebServer::_prepareHeader(String& response, int code, const char* content_t
 	sendHeader(String(FPSTR("Access-Control-Allow-Methods")), String("*"));
 	sendHeader(String(FPSTR("Access-Control-Allow-Headers")), String("*"));
     }
-    sendHeader(String(F("Connection")), String(F("close")));
+    if(_current&&(!_currentVersion||_currentMethod==HTTP_HEAD||(_contentLength==CONTENT_LENGTH_UNKNOWN&&!_chunked)))_current->keep=false;
+    if(_current&&_current->keep){sendHeader(String(F("Connection")), String(F("keep-alive")));sendHeader(String(F("Keep-Alive")), String(F("timeout=30")));}
+    else sendHeader(String(F("Connection")), String(F("close")));
 
     response += _responseHeaders;
     response += "\r\n";
@@ -497,7 +554,7 @@ void WebServer::send_P(int code, PGM_P content_type, PGM_P content, size_t conte
     char type[64];
     memccpy_P((void*)type, (PGM_VOID_P)content_type, 0, sizeof(type));
     _prepareHeader(header, code, (const char* )type, contentLength);
-    sendContent(header);
+    _currentClientWrite(header.c_str(), header.length());
     sendContent_P(content, contentLength);
 }
 

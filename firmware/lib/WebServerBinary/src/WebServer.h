@@ -26,6 +26,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <WiFi.h>
 #include "HTTP_Method.h"
 #include "Uri.h"
@@ -42,16 +43,16 @@ enum HTTPAuthMethod { BASIC_AUTH, DIGEST_AUTH };
 #endif
 
 #ifndef HTTP_MAX_DATA_WAIT
-#define HTTP_MAX_DATA_WAIT 500 // absolute request/header/body deadline, ms
+#define HTTP_MAX_DATA_WAIT 8000 // a started request may take this long; it blocks nobody
 #endif
 #ifndef HTTP_MAX_POST_WAIT
-#define HTTP_MAX_POST_WAIT 500
+#define HTTP_MAX_POST_WAIT 8000
 #endif
 #ifndef HTTP_MAX_SEND_WAIT
-#define HTTP_MAX_SEND_WAIT 500 // maximum send wait without progress, ms
+#define HTTP_MAX_SEND_WAIT 12000 // response without progress (phone gone); it blocks nobody
 #endif
-#ifndef HTTP_MAX_RESPONSE_WAIT
-#define HTTP_MAX_RESPONSE_WAIT 10000 // whole response (long phone scores); feedback serviced during it
+#ifndef HTTP_MAX_IDLE_WAIT
+#define HTTP_MAX_IDLE_WAIT 40000 // idle kept-alive / preconnected socket (advertised as 30 s)
 #endif
 #define HTTP_MAX_CLOSE_WAIT 150
 
@@ -96,6 +97,15 @@ public:
   typedef std::function<void(void)> THandlerFunction;
   void setWaitHandler(THandlerFunction fn) { _waitHandler=fn; }
   void cancelCurrentClient() { _currentClient.stop(); }
+  // Fill `out` with the next block (about 1-2 KB). false = finished (the block
+  // just filled is still sent); ok=false aborts the connection instead.
+  typedef std::function<bool(std::string& out,bool& ok)> TProducer;
+  // length CONTENT_LENGTH_UNKNOWN = chunked. Never blocks: handleClient() pulls.
+  void sendProducer(int code,const char* content_type,size_t length,TProducer producer);
+  void send_gzip(int code,const char* content_type,const uint8_t* data,size_t length);
+  // Close every response still being generated from a file (before that file changes).
+  void cancelProducers();
+  int openConnections() const;
   void on(const Uri &uri, THandlerFunction fn);
   void on(const Uri &uri, HTTPMethod method, THandlerFunction fn); 
   void on(const Uri &uri, HTTPMethod method, THandlerFunction fn, THandlerFunction ufn); //ufn handles file uploads
@@ -154,12 +164,39 @@ public:
   template<typename T>
   size_t streamFile(T &file, const String& contentType, const int code = 200) {
     _streamFileCore(file.size(), file.name(), contentType, code);
-    return _currentClient.write(file);
+    uint8_t block[512];size_t sent=0,got;
+    while((got=file.read(block,sizeof(block)))>0)sent+=_currentClientWrite((const char*)block,got);
+    return sent;
   }
 
 protected:
   virtual size_t _currentClientWrite(const char* b, size_t l);
-  virtual size_t _currentClientWrite_P(PGM_P b, size_t l) { return _currentClientWrite(b,l); }
+  virtual size_t _currentClientWrite_P(PGM_P b, size_t l);
+  // Several phones/browsers are open at once. Each connection owns its request
+  // bytes and unsent response; nothing in handleClient() waits for one of them.
+  struct Connection {
+    WiFiClient client;
+    bool open=false,responding=false,keep=false,chunked=false;
+    uint32_t active=0,requestAt=0;
+    std::string in,out;
+    size_t outAt=0;
+    const char* flash=nullptr; size_t flashLeft=0;
+    TProducer producer;
+  };
+  static constexpr int CONNECTIONS=8;
+  Connection _connections[CONNECTIONS];
+  Connection* _current=nullptr;
+  struct RequestReader {
+    const std::string* data=nullptr; size_t at=0;
+    int available(){return data?int(data->size()-at):0;}
+    int read(){return available()?uint8_t((*data)[at++]):-1;}
+    bool connected(){return available()>0;}
+  } _reader;
+  void _closeConnection(Connection& connection);
+  bool _acceptConnection();
+  bool _receive(Connection& connection);
+  bool _transmit(Connection& connection);
+  void _process(Connection& connection);
   void _serviceWait();
   bool _readRequestLine(WiFiClient& client,String& line);
   char* _readRequestBody(WiFiClient& client,size_t length,size_t& received);

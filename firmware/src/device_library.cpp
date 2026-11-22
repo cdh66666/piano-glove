@@ -10,6 +10,10 @@
 #include <esp_partition.h>
 #include <WiFiUdp.h>
 #include <esp_netif.h>
+#include <esp_wifi.h>
+#include <esp_system.h>
+#include <memory>
+#include <string>
 #include <dhcpserver/dhcpserver.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -375,17 +379,49 @@ static void tickScoreTimeline(){
 static void response(bool ok){web.sendHeader("Cache-Control","no-store");web.send(ok?200:400,"application/json",ok?"{\"ok\":true}":"{\"ok\":false,\"error\":\""+escape(failure)+"\"}");if(!ok&&running)failure="none";}
 static bool httpInteger(const char*name,long minimum,long maximum,int&out){String value=web.arg(name);char*end=nullptr;long parsed=strtol(value.c_str(),&end,10);if(!value.length()||!end||size_t(end-value.c_str())!=value.length()||parsed<minimum||parsed>maximum){failure=String("request_parameter_invalid name=")+name;return false;}out=parsed;return true;}
 static bool scoreReadAllowed(){if(running){failure="stop_before_score_read";return false;}if(incoming||uploadSlot){failure="upload_active_finish_or_abort_first";return false;}if(!ready){failure="storage_not_ready";return false;}return true;}
-static void downloadScore(){int slot=web.arg("slot").toInt();File file;uint8_t h[128];if(!openScore(slot,file,h)){failure="score_missing_or_corrupt";response(false);return;}web.sendHeader("Content-Disposition","attachment");web.setContentLength(128+pgl::u32(h+8)*16);web.send(200,"application/octet-stream","");web.sendContent((const char*)h,128);EventReader reader(file,storageReadBuffer,sizeof(storageReadBuffer));uint8_t buffer[1024];size_t used=0;pgl::Event event;uint32_t prev=0;for(uint32_t i=0;i<pgl::u32(h+8);++i){if(!reader.event(prev,event))break;prev=event.t;pgl::bytes(event,buffer+used);used+=16;if(used==sizeof(buffer)){web.sendContent((const char*)buffer,used);used=0;delay(0);}}if(used)web.sendContent((const char*)buffer,used);file.close();}
+// Score/audio responses are generated block by block while the loop keeps
+// serving motion, USB and other phones. Each stream owns its file and buffer.
+struct ScoreStream{File file;uint8_t buffer[512];EventReader reader;uint32_t index=0,count=0,previous=0;bool started=false;std::string head;ScoreStream():reader(file,buffer,sizeof(buffer)){}};
+static void downloadScore(){
+ int slot=web.arg("slot").toInt();auto stream=std::make_shared<ScoreStream>();uint8_t h[128];
+ if(!openScore(slot,stream->file,h)){failure="score_missing_or_corrupt";response(false);return;}
+ stream->count=pgl::u32(h+8);stream->head.assign((const char*)h,128);web.sendHeader("Content-Disposition","attachment");
+ web.sendProducer(200,"application/octet-stream",128+size_t(stream->count)*16,[stream](std::string&out,bool&ok){
+  if(!stream->started){stream->started=true;out=stream->head;}
+  uint8_t bytes[16];pgl::Event event;
+  while(stream->index<stream->count&&out.size()<1400){if(!stream->reader.event(stream->previous,event)){ok=false;return false;}stream->previous=event.t;++stream->index;pgl::bytes(event,bytes);out.append((const char*)bytes,16);}
+  return stream->index<stream->count;
+ });
+}
+static void portalCacheHeaders();
 static String statusJson(){String json=state();json.remove(json.length()-1);json+=",\"piano_ids\":[2,3,4,5,6],\"thumb_pose_id\":1,\"direction_source\":\"fixed_model\",\"press_directions\":[";for(int s=0;s<6;++s){if(s)json+=",";json+=librarytargets::pressMaximum(s,scs::profile().family==scs::Family::SCS)?"\"max\"":"\"min\"";}json+="]";json+=",\"test_mode\":\""+String(offhandTestMode?"OFFHAND":"NORMAL")+"\",\"recovery_mask\":"+String(recoveryMask);bool calibrated=glove::calibrated()&&glove::motionCalibrationSupported();for(int s=0;s<6;++s)calibrated=calibrated&&glove::slot(s).id==s+1&&calibrationValid(s);bool busy=running||exclusiveBusy||glove::autoActive()||glove::mountActive()||glove::benchActive()||glove::rateActive()||glove::sweepActive();const char*readinessError=!calibrated?"calibration_not_ready":busy?"motion_busy":(incoming||uploadSlot)?"upload_active_finish_or_abort_first":positionValidMask!=0x3f?"position_feedback_lost":"none";json+=",\"software_ready\":true,\"storage_ready\":"+String(ready?"true":"false")+",\"calibration_ready\":"+String(calibrated?"true":"false")+",\"motion_busy\":"+String(busy?"true":"false")+",\"motion_ready\":"+String(calibrated&&!busy&&!incoming&&!uploadSlot&&positionValidMask==0x3f?"true":"false")+",\"readiness_error\":\""+readinessError+"\",\"controller_id\":\""+escape(controller)+"\",\"upload_active\":"+String((incoming||uploadSlot)?"true":"false")+",\"upload_protocol\":\"chunks-v1\",\"upload_chunk_max\":"+String(librarystorage::chunkBytes);return json+",\"model\":\""+String(scs::profile().family==scs::Family::SCS?"SC09":"STS3032-C001")+"\",\"hold_adjustable\":"+String(scs::profile().family==scs::Family::STS?"true":"false")+",\"last_stop_reason\":\""+escape(lastStopReason)+"\",\"last_stop_at_ms\":"+String(lastStopAt)+",\"last_prepare_ms\":"+String(lastPrepareMs)+",\"last_pose_ms\":"+String(lastPoseMs)+"}";}
 static void serveScore(){
- int slot=web.arg("slot").toInt();File f;uint8_t h[128];if(!openScore(slot,f,h)){failure="score_missing_or_corrupt";response(false);return;}
- String title;for(int i=0;i<pgl::u16(h+20);++i)title+=char(h[24+i]);web.setContentLength(CONTENT_LENGTH_UNKNOWN);
- web.send(200,"application/json","{\"version\":1,\"hand\":\"right\",\"title\":\""+escape(title)+"\",\"duration_ms\":"+String(pgl::u32(h+12))+",\"notes\":[");
- uint32_t prev=0;pgl::Event e;EventReader reader(f,storageReadBuffer,sizeof(storageReadBuffer));String buffer;buffer.reserve(2300);
- for(uint32_t i=0;i<pgl::u32(h+8);++i){if(!reader.event(prev,e))break;prev=e.t;
-  buffer+=String(i?",":"")+"{\"t_ms\":"+String(e.t)+",\"duration_ms\":"+String(e.d)+",\"pitch\":"+String(e.pitch)+",\"finger\":"+String(e.finger)+",\"velocity\":"+String(e.velocity)+",\"amplitude_pct\":"+String(e.amplitude)+"}";
-  if(buffer.length()>=2048){web.sendContent(buffer);buffer="";delay(0);}
- }buffer+="]}";web.sendContent(buffer);web.sendContent("");f.close();
+ int slot=web.arg("slot").toInt();auto stream=std::make_shared<ScoreStream>();uint8_t h[128];
+ if(!openScore(slot,stream->file,h)){failure="score_missing_or_corrupt";response(false);return;}
+ String title;for(int i=0;i<pgl::u16(h+20);++i)title+=char(h[24+i]);
+ stream->count=pgl::u32(h+8);stream->head=(String("{\"version\":1,\"hand\":\"right\",\"title\":\"")+escape(title)+"\",\"duration_ms\":"+String(pgl::u32(h+12))+",\"notes\":[").c_str();
+ web.sendProducer(200,"application/json",CONTENT_LENGTH_UNKNOWN,[stream](std::string&out,bool&ok){
+  if(!stream->started){stream->started=true;out=stream->head;}
+  pgl::Event e;char item[160];
+  while(stream->index<stream->count&&out.size()<1300){
+   if(!stream->reader.event(stream->previous,e)){ok=false;return false;}
+   stream->previous=e.t;
+   snprintf(item,sizeof(item),"%s{\"t_ms\":%u,\"duration_ms\":%u,\"pitch\":%u,\"finger\":%u,\"velocity\":%u,\"amplitude_pct\":%u}",stream->index?",":"",unsigned(e.t),unsigned(e.d),unsigned(e.pitch),unsigned(e.finger),unsigned(e.velocity),unsigned(e.amplitude));
+   out+=item;++stream->index;
+  }
+  if(stream->index<stream->count)return true;
+  out+="]}";return false;
+ });
+}
+static void serveAudio(){
+ int slot=web.arg("slot").toInt();if(!validSlot(slot)||!meta[slot].valid){failure="score_missing_or_corrupt";response(false);return;}
+ if(!SPIFFS.exists(audioPath(slot))){failure="audio_missing";response(false);return;}
+ auto file=std::make_shared<File>(SPIFFS.open(audioPath(slot),FILE_READ));if(!*file){failure="audio_missing";response(false);return;}
+ portalCacheHeaders();const size_t total=file->size();auto left=std::make_shared<size_t>(total);
+ web.sendProducer(200,"application/octet-stream",total,[file,left](std::string&out,bool&ok){
+  uint8_t block[1024];const size_t want=min(sizeof(block),*left),got=want?file->read(block,want):0;
+  if(got!=want){ok=false;return false;}out.assign((const char*)block,got);*left-=got;return *left>0;
+ });
 }
 // Keep serial readback's temporary formatting/header frame out of every LIB
 // command, particularly upload commit/verification on the same loop stack.
@@ -460,11 +496,51 @@ static uint32_t portalOnlineIp[8]={};static uint8_t portalOnlineNext=0;
 static bool portalOnline(){uint32_t ip=(uint32_t)web.client().remoteIP();if(!ip)return false;for(uint32_t v:portalOnlineIp)if(v==ip)return true;return false;}
 static void markPortalOnline(){uint32_t ip=(uint32_t)web.client().remoteIP();if(!ip||portalOnline())return;portalOnlineIp[portalOnlineNext++%8]=ip;Serial.printf("LIB_PORTAL_ONLINE ip=%s\n",web.client().remoteIP().toString().c_str());}
 // 11-11 用户：每次连手套 Wi-Fi 都要弹提示页。有手机连上就清空“已点过/已答联网”，让它重新弹
-static volatile bool portalForget=false;
-static void portalForgetNow(){if(!portalForget)return;portalForget=false;for(auto&v:portalPassedIp)v=0;for(auto&v:portalOnlineIp)v=0;Serial.println("LIB_PORTAL_FORGET");}
+// 11-22 朋友的苹果 + 自己的荣耀：原来任何一台连上都会把所有手机打回“没联网”，另一台就切走流量。只忘记新连上的那一台。
+static volatile uint32_t portalJoined[4]={};static volatile uint8_t portalJoinedNext=0;
+static volatile uint32_t portalJoins=0,portalLeaves=0;
+static void portalForgetNow(){for(auto&joined:portalJoined){const uint32_t ip=joined;if(!ip)continue;joined=0;for(auto&v:portalPassedIp)if(v==ip)v=0;for(auto&v:portalOnlineIp)if(v==ip)v=0;Serial.println("LIB_PORTAL_FORGET");}}
 static void portalProbe(int code,const char*body){portalForgetNow();if(!portalPassed()){redirectPortal(true);return;}markPortalOnline();++portalProbes;recordPortal("online");portalCacheHeaders();if(code==204)web.send(204);else web.send(code,"text/html",body);}
 static const char APPLE_SUCCESS[]="<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>";
-static void servePortalPage(){++portalLandings;recordPortal("landing");markPortalPassed();portalCacheHeaders();web.send_P(200,"text/html; charset=utf-8",SOFTWARE_HTML);}
+static void servePortalPage(){++portalLandings;recordPortal("landing");markPortalPassed();portalCacheHeaders();web.send_gzip(200,"text/html; charset=utf-8",SOFTWARE_HTML_GZ,sizeof(SOFTWARE_HTML_GZ));}
+// ---- hotspot radio ------------------------------------------------------
+// The default hotspot was fixed on channel 1 at 40 MHz (channels 1-5). Every
+// office/home router around is 20 MHz, so either half could be busy and frames
+// were lost: use 20 MHz and the quietest of 1/6/11, chosen at each power-on.
+static bool apPending=false;static uint32_t apScanAt=0;static uint8_t apChannel=1;static uint16_t apNetworks=0;
+constexpr uint32_t apScanTimeoutMs=4000;
+static uint8_t quietestChannel(int found){
+ struct Radio{uint8_t id[3];uint8_t channel;int rssi;};static Radio radios[48];int n=0;
+ for(int i=0;i<found;++i){ // several SSIDs of one router are one radio
+  const uint8_t*mac=WiFi.BSSID(i);const uint8_t channel=WiFi.channel(i);const int rssi=WiFi.RSSI(i);if(!mac)continue;int k=0;
+  while(k<n&&(memcmp(radios[k].id,mac+2,3)||radios[k].channel!=channel))++k;
+  if(k<n){if(rssi>radios[k].rssi)radios[k].rssi=rssi;}
+  else if(n<48){memcpy(radios[n].id,mac+2,3);radios[n].channel=channel;radios[n].rssi=rssi;++n;}
+ }
+ static const uint8_t overlap[5]={100,80,60,35,10};uint8_t best=1;uint32_t least=UINT32_MAX;
+ for(uint8_t channel:{uint8_t(1),uint8_t(6),uint8_t(11)}){
+  uint32_t load=0;for(int k=0;k<n;++k){const int distance=abs(int(radios[k].channel)-int(channel));if(distance<5&&radios[k].rssi>-92)load+=uint32_t(radios[k].rssi+92)*overlap[distance];}
+  if(load<least){least=load;best=channel;}
+ }
+ apNetworks=n;return best;
+}
+static void serviceAccessPoint(){
+ if(!apPending)return;
+ const int found=WiFi.scanComplete();const bool late=millis()-apScanAt>=apScanTimeoutMs;
+ if(found<0&&!late)return;
+ apPending=false;apChannel=found>0?quietestChannel(found):1;WiFi.scanDelete();
+ WiFi.mode(WIFI_AP);ap=WiFi.softAP(apName,nullptr,apChannel,0,4);
+ esp_wifi_set_bandwidth(WIFI_IF_AP,WIFI_BW_HT20);esp_wifi_set_ps(WIFI_PS_NONE);
+ if(ap){portalDnsReady=portalDns.begin(53)==1;portalDhcpReady=configurePortalDhcp();Serial.printf("LIB_PORTAL_READY dhcp_dns=%d dns=%d offer_before=%u offer_after=%u error=%d\n",portalDhcpReady,portalDnsReady,unsigned(portalDnsOfferBefore),unsigned(portalDnsOfferAfter),portalDhcpError);}
+ Serial.printf("LIB_AP channel=%u bandwidth=20 networks=%u scan=%d\n",apChannel,apNetworks,found);
+}
+static String wifiDiagnostics(){
+ wifi_sta_list_t stations={};esp_wifi_ap_get_sta_list(&stations);uint8_t primary=0;wifi_second_chan_t second=WIFI_SECOND_CHAN_NONE;esp_wifi_get_channel(&primary,&second);
+ String json="{\"channel\":"+String(primary)+",\"second\":"+String(int(second))+",\"networks\":"+String(apNetworks)+",\"joins\":"+String(portalJoins)+",\"leaves\":"+String(portalLeaves)+",\"connections\":"+String(web.openConnections())+",\"heap\":"+String(ESP.getFreeHeap())+",\"heap_min\":"+String(ESP.getMinFreeHeap())+",\"reset_reason\":"+String(int(esp_reset_reason()))+",\"uptime_ms\":"+String(millis())+",\"rssi\":[";
+ for(int i=0;i<stations.num;++i){if(i)json+=",";json+=String(stations.sta[i].rssi);}return json+"]}";
+}
+// A status poll from the page in control proves it is alive as well as KEEP does.
+static void touchController(){if(running&&owner=="wifi"&&controller.length()&&web.header("X-Piano-Controller")==controller)keepAt=millis();}
 void begin(){
  ready=SPIFFS.begin(false);
  if(!ready){
@@ -481,10 +557,17 @@ void begin(){
  }
  uint64_t mac=ESP.getEfuseMac();snprintf(apName,sizeof(apName),"PIANO_GLOVE_%06X",unsigned(mac&0xffffff));
  // Keep the user's confirmed legacy hotspot connection and page layout.
- WiFi.mode(WIFI_AP);ap=WiFi.softAP(apName);WiFi.onEvent([](WiFiEvent_t,WiFiEventInfo_t){portalForget=true;},ARDUINO_EVENT_WIFI_AP_STACONNECTED);
+ WiFi.persistent(false);
+ WiFi.onEvent([](WiFiEvent_t,WiFiEventInfo_t info){portalJoined[portalJoinedNext++%4]=info.wifi_ap_staipassigned.ip.addr;},ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED);
+ WiFi.onEvent([](WiFiEvent_t,WiFiEventInfo_t){++portalJoins;},ARDUINO_EVENT_WIFI_AP_STACONNECTED);
+ WiFi.onEvent([](WiFiEvent_t,WiFiEventInfo_t){++portalLeaves;},ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
+ // Scan first (about 1.2 s, not blocking USB), then open the hotspot on the quietest channel.
+ WiFi.mode(WIFI_STA);apScanAt=millis();apPending=true;
+ // Arduino scanNetworks() needs >=100 ms per channel and then times itself out; ask the driver directly.
+ wifi_scan_config_t scan={};scan.show_hidden=true;scan.scan_type=WIFI_SCAN_TYPE_ACTIVE;scan.scan_time.active.min=30;scan.scan_time.active.max=70;scan.scan_time.passive=70;
+ if(esp_wifi_scan_start(&scan,false)!=ESP_OK)apScanAt-=apScanTimeoutMs;
  const char*headers[]={"X-Piano-Controller","Host","User-Agent"};web.collectHeaders(headers,3);
  web.setWaitHandler([]{serviceHttpWait();});
- if(ap){portalDnsReady=portalDns.begin(53)==1;portalDhcpReady=configurePortalDhcp();Serial.printf("LIB_PORTAL_READY dhcp_dns=%d dns=%d offer_before=%u offer_after=%u error=%d\n",portalDhcpReady,portalDnsReady,unsigned(portalDnsOfferBefore),unsigned(portalDnsOfferAfter),portalDhcpError);}
  // 11-11 用户：连 Wi-Fi 照常弹出小窗，但小窗里只放一张提示页（/help：复制网址、关小窗、去浏览器），
  // 不放控制页——小窗里选不了文件也下载不了，还会抢走浏览器页的控制权。浏览器直接输 192.168.4.1 进控制页。
  for(const char*route:{"/generate_204","/gen_204","/generate204","/fwlink","/redirect","/check_network_status.txt","/mobile/status.php","/checknet","/check_network","/portal","/captive"})web.on(route,HTTP_ANY,[]{portalProbe(204,"");});
@@ -495,27 +578,28 @@ void begin(){
  web.on("/canonical.html",HTTP_ANY,[]{portalProbe(200,"<meta http-equiv=\"refresh\" content=\"0;url=https://support.mozilla.org/kb/captive-portal\"/>");});
  web.on("/portal/ok",HTTP_ANY,[]{markPortalPassed();portalCacheHeaders();web.send(204);});
  web.on("/portal/state",HTTP_ANY,[]{portalCacheHeaders();web.send(200,"application/json",String("{\"passed\":")+(portalPassed()?1:0)+",\"online\":"+(portalOnline()?1:0)+"}");});
- web.on("/help",HTTP_GET,[]{++portalLandings;recordPortal("help");portalCacheHeaders();web.send_P(200,"text/html; charset=utf-8",PORTAL_HELP_HTML);});
+ web.on("/help",HTTP_GET,[]{++portalLandings;recordPortal("help");portalCacheHeaders();web.send_gzip(200,"text/html; charset=utf-8",PORTAL_HELP_HTML_GZ,sizeof(PORTAL_HELP_HTML_GZ));});
  web.onNotFound([](){if(web.uri().startsWith("/api/"))web.send(404,"application/json","{\"error\":\"unknown_api\"}");else redirectPortal(false);});
  web.on("/",HTTP_GET,[]{if(appleProbeHost()){portalProbe(200,APPLE_SUCCESS);return;}servePortalPage();});
  web.on("/software.html",HTTP_GET,[]{servePortalPage();});
- web.on("/software.js",HTTP_GET,[]{web.send_P(200,"application/javascript; charset=utf-8",SOFTWARE_JS);});
- web.on("/software-audio.js",HTTP_GET,[]{web.send_P(200,"application/javascript; charset=utf-8",SOFTWARE_AUDIO_JS);});
+ web.on("/software.js",HTTP_GET,[]{web.send_gzip(200,"application/javascript; charset=utf-8",SOFTWARE_JS_GZ,sizeof(SOFTWARE_JS_GZ));});
+ web.on("/software-audio.js",HTTP_GET,[]{web.send_gzip(200,"application/javascript; charset=utf-8",SOFTWARE_AUDIO_JS_GZ,sizeof(SOFTWARE_AUDIO_JS_GZ));});
 #if !PIANO_GLOVE_LEGACY_PHONE_UI
- web.on("/software-pack.js",HTTP_GET,[]{web.send_P(200,"application/javascript; charset=utf-8",SOFTWARE_PACK_JS);});
- web.on("/software-review.js",HTTP_GET,[]{web.send_P(200,"application/javascript; charset=utf-8",SOFTWARE_REVIEW_JS);});
- web.on("/software-review.css",HTTP_GET,[]{web.send_P(200,"text/css; charset=utf-8",SOFTWARE_REVIEW_CSS);});
+ web.on("/software-pack.js",HTTP_GET,[]{web.send_gzip(200,"application/javascript; charset=utf-8",SOFTWARE_PACK_JS_GZ,sizeof(SOFTWARE_PACK_JS_GZ));});
+ web.on("/software-review.js",HTTP_GET,[]{web.send_gzip(200,"application/javascript; charset=utf-8",SOFTWARE_REVIEW_JS_GZ,sizeof(SOFTWARE_REVIEW_JS_GZ));});
+ web.on("/software-review.css",HTTP_GET,[]{web.send_gzip(200,"text/css; charset=utf-8",SOFTWARE_REVIEW_CSS_GZ,sizeof(SOFTWARE_REVIEW_CSS_GZ));});
 #endif
- web.on("/software.css",HTTP_GET,[]{web.send_P(200,"text/css; charset=utf-8",SOFTWARE_CSS);});
+ web.on("/software.css",HTTP_GET,[]{web.send_gzip(200,"text/css; charset=utf-8",SOFTWARE_CSS_GZ,sizeof(SOFTWARE_CSS_GZ));});
 #if !PIANO_GLOVE_LEGACY_PHONE_UI
- web.on("/software-tempo.js",HTTP_GET,[]{web.send_P(200,"application/javascript; charset=utf-8",SOFTWARE_TEMPO_JS);});
- web.on("/software-tempo.css",HTTP_GET,[]{web.send_P(200,"text/css; charset=utf-8",SOFTWARE_TEMPO_CSS);});
- web.on("/software-upload.js",HTTP_GET,[]{web.send_P(200,"application/javascript; charset=utf-8",SOFTWARE_UPLOAD_JS);});
- web.on("/software-upload.css",HTTP_GET,[]{web.send_P(200,"text/css; charset=utf-8",SOFTWARE_UPLOAD_CSS);});
+ web.on("/software-tempo.js",HTTP_GET,[]{web.send_gzip(200,"application/javascript; charset=utf-8",SOFTWARE_TEMPO_JS_GZ,sizeof(SOFTWARE_TEMPO_JS_GZ));});
+ web.on("/software-tempo.css",HTTP_GET,[]{web.send_gzip(200,"text/css; charset=utf-8",SOFTWARE_TEMPO_CSS_GZ,sizeof(SOFTWARE_TEMPO_CSS_GZ));});
+ web.on("/software-upload.js",HTTP_GET,[]{web.send_gzip(200,"application/javascript; charset=utf-8",SOFTWARE_UPLOAD_JS_GZ,sizeof(SOFTWARE_UPLOAD_JS_GZ));});
+ web.on("/software-upload.css",HTTP_GET,[]{web.send_gzip(200,"text/css; charset=utf-8",SOFTWARE_UPLOAD_CSS_GZ,sizeof(SOFTWARE_UPLOAD_CSS_GZ));});
 #endif
 
  web.on("/api/library",HTTP_GET,[]{web.send(200,"application/json",listing());});
- web.on("/api/state",HTTP_GET,[]{web.send(200,"application/json",statusJson());});
+ web.on("/api/wifi",HTTP_GET,[]{portalCacheHeaders();web.send(200,"application/json",wifiDiagnostics());});
+ web.on("/api/state",HTTP_GET,[]{touchController();web.send(200,"application/json",statusJson());});
  web.on("/api/software/status",HTTP_GET,[]{web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",statusJson());});
  web.on("/api/portal",HTTP_GET,[]{portalCacheHeaders();web.send(200,"application/json",portalStatus());});
  web.on("/api/score",HTTP_GET,[]{if(!scoreReadAllowed())response(false);else serveScore();});
@@ -526,18 +610,19 @@ void begin(){
  web.on("/api/play",HTTP_POST,[]{int slot,rate,amplitude,resistance=100,from=0;response(httpInteger("slot",1,100,slot)&&httpInteger("tempo",50,1000,rate)&&httpInteger("amplitude",1,100,amplitude)&&(!web.hasArg("hold")||httpInteger("hold",0,100,resistance))&&(!web.hasArg("from")||httpInteger("from",0,86400000,from))&&startPlay(slot,rate,amplitude,"wifi",resistance,uint32_t(from)));});
  web.on("/api/train",HTTP_POST,[]{int mask,resistance,amplitude;response(httpInteger("mask",0,31,mask)&&httpInteger("hold",0,100,resistance)&&httpInteger("amplitude",1,100,amplitude)&&train(mask,resistance,amplitude,"wifi"));});
  web.on("/api/pattern",HTTP_POST,[]{int pattern,repeats,rate,amplitude,resistance;response(httpInteger("pattern",0,2,pattern)&&httpInteger("repeats",1,20,repeats)&&httpInteger("tempo",0,1000,rate)&&httpInteger("amplitude",1,100,amplitude)&&httpInteger("hold",0,100,resistance)&&startPattern(pattern,repeats,rate,amplitude,resistance,"wifi"));});
- web.on("/api/delete",HTTP_POST,[]{int slot;response(validController("wifi")&&httpInteger("slot",1,100,slot)&&deleteScore(slot));});
+ web.on("/api/delete",HTTP_POST,[]{int slot;response(validController("wifi")&&httpInteger("slot",1,100,slot)&&(web.cancelProducers(),deleteScore(slot)));});
  web.on("/api/upload/begin",HTTP_POST,[]{int slot,bytes;response(httpInteger("slot",1,100,slot)&&httpInteger("bytes",144,librarystorage::maximumRawBytes,bytes)&&startUpload(slot,bytes,"wifi"));});
  web.on("/api/upload/chunk",HTTP_POST,[]{if(!ownerMatches("wifi")){response(false);return;}String body=web.arg("plain");if(body.length()>librarystorage::chunkBytes){failure="upload_chunk_too_large";response(false);return;}response(chunk((const uint8_t*)body.c_str(),body.length()));});
- web.on("/api/upload/commit",HTTP_POST,[]{response(ownerMatches("wifi")&&commit());});
+ web.on("/api/upload/commit",HTTP_POST,[]{response(ownerMatches("wifi")&&(web.cancelProducers(),commit()));});
  web.on("/api/audio/begin",HTTP_POST,[]{int slot,bytes;response(httpInteger("slot",1,100,slot)&&httpInteger("bytes",8,131072,bytes)&&startAudioUpload(slot,bytes,"wifi"));});
- web.on("/api/audio",HTTP_GET,[]{int slot=web.arg("slot").toInt();if(!validSlot(slot)||!meta[slot].valid){failure="score_missing_or_corrupt";response(false);return;}if(!SPIFFS.exists(audioPath(slot))){failure="audio_missing";response(false);return;}File file=SPIFFS.open(audioPath(slot),FILE_READ);if(!file){failure="audio_missing";response(false);return;}portalCacheHeaders();web.streamFile(file,"application/octet-stream");file.close();});
+ web.on("/api/audio",HTTP_GET,[]{serveAudio();});
  web.on("/api/upload/abort",HTTP_POST,[]{if(!ownerMatches("wifi")){response(false);return;}abortUpload();failure="none";response(true);});
- web.on("/api/upload",HTTP_POST,[]{int slot;String body=web.arg("plain");if(body.length()>16384){failure="upload_use_chunks";response(false);return;}bool ok=httpInteger("slot",1,100,slot)&&startUpload(slot,body.length(),"wifi");if(ok)ok=chunk((const uint8_t*)body.c_str(),body.length());if(ok)ok=commit();response(ok);});
- web.begin();Serial.printf("LIB_READY ready=%d ap=%s ip=%s max=100\n",ready,apName,ip().c_str());
+ web.on("/api/upload",HTTP_POST,[]{int slot;String body=web.arg("plain");if(body.length()>16384){failure="upload_use_chunks";response(false);return;}bool ok=httpInteger("slot",1,100,slot)&&startUpload(slot,body.length(),"wifi");if(ok)ok=chunk((const uint8_t*)body.c_str(),body.length());if(ok){web.cancelProducers();ok=commit();}response(ok);});
+ web.begin();Serial.printf("LIB_READY ready=%d ap=%s ip=%s max=100\n",ready,apName,"192.168.4.1");
 }
 void tick(){
- if(ap)servicePortalDns();
+ serviceAccessPoint();
+ if(ap)for(int i=0;i<4;++i)servicePortalDns();
  portalForgetNow();web.handleClient();if(incoming&&millis()-uploadLast>15000){failure="upload_timeout";abortUpload();}
  serviceMotion();
 }
@@ -621,11 +706,12 @@ bool command(int n,char**t){
   writeUsbCooperatively(line+"\nOK LIB SNAP\n");return true;
  }
  if(action=="PORTAL"){printPortalStatus();return true;}
+ if(action=="WIFI"){Serial.printf("LIB_WIFI %s\nOK LIB WIFI\n",wifiDiagnostics().c_str());return true;}
  if((action=="BEGIN"||action=="ABEGIN"||action=="CHUNK"||action=="COMMIT"||action=="ABORT")&&!ownerMatches("usb")){Serial.printf("ERR LIB %s %s\n",action.c_str(),failure.c_str());return true;}
  if(action=="KEEP"){ok=keep("usb");}
  else if(action=="STOP"){stop();glove::safe();ok=true;}
  else if(action=="ABORT"){abortUpload();ok=true;}
- else if(action=="COMMIT")ok=commit();
+ else if(action=="COMMIT"){web.cancelProducers();ok=commit();}
  else if(action=="CHUNK"&&n==3){size_t size=strlen(t[2]);ok=size>0&&!(size%2)&&size<=768;for(size_t i=0;ok&&i<size;i+=2){char a=t[2][i],b=t[2][i+1];auto nibble=[](char c)->int{if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;if(c>='A'&&c<='F')return c-'A'+10;return -1;};int x=nibble(a),y=nibble(b);ok=x>=0&&y>=0;if(ok)usbChunkBuffer[i/2]=x*16+y;}if(ok)ok=chunk(usbChunkBuffer,size/2);else failure="invalid_hex";}
  else{long slot=0,a=0,b=0,c=0,d=0;if(action=="BEGIN"&&n==4&&integer(t[2],1,100,slot)&&integer(t[3],144,960128,a))ok=startUpload(slot,a,"usb");
   else if(action=="ABEGIN"&&n==4&&integer(t[2],1,100,slot)&&integer(t[3],8,131072,a))ok=startAudioUpload(slot,a,"usb");

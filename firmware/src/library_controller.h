@@ -6,10 +6,10 @@
 namespace librarycontroller {
 constexpr size_t maximumTokenLength=64;
 // Phone Wi-Fi can briefly stall one request while a native score continues on
-// the board clock. Give scores a bounded grace period; direct/manual control
-// retains its existing shorter lease.
+// the board clock. 11-22: manual finger control gets the same 5 s (one lost
+// packet could cost 3 s and stopped the hand after a single tap).
 inline uint32_t leaseTimeoutMs(bool wireless,bool scorePlayback){
- return wireless&&scorePlayback?5000u:2000u;
+ (void)scorePlayback;return wireless?5000u:2000u;
 }
 inline bool leaseExpired(uint32_t now,uint32_t lastKeep,bool wireless,bool scorePlayback){
  return uint32_t(now-lastKeep)>leaseTimeoutMs(wireless,scorePlayback);

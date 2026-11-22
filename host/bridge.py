@@ -240,7 +240,12 @@ class Bridge(object):
                                         write_timeout=1.0, do_not_open=True)
             ser.open()
         else:
-            ser = serial.Serial(target, self.baud, timeout=0.05, write_timeout=1.0)
+            # 默认打开方式会拉 DTR/RTS，手套主控立刻重启（手机热点跟着断）。先拉低再打开就不重启。
+            ser = serial.Serial(None, self.baud, timeout=0.05, write_timeout=1.0)
+            ser.port = target
+            ser.dtr = False
+            ser.rts = False
+            ser.open()
         return ser
 
     def _start_reader(self):

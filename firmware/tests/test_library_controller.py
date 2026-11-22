@@ -26,7 +26,7 @@ struct Web {String token,form,value;bool hasHeader(const char*){return !token.em
 int main(){
  assert(librarycontroller::leaseTimeoutMs(true,true)==5000);
  for(bool wireless:{false,true})for(bool score:{false,true}){
-  const uint32_t lease=wireless&&score?5000:2000;
+  (void)score;const uint32_t lease=wireless?5000:2000;
   assert(!librarycontroller::leaseExpired(100+lease,100,wireless,score));
   assert(librarycontroller::leaseExpired(101+lease,100,wireless,score));
   assert(!librarycontroller::leaseExpired(lease-4,0xfffffffcu,wireless,score));

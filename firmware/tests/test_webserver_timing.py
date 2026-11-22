@@ -77,6 +77,19 @@ int main(){
  assert(sent==6&&tick==2500&&!motionActive&&calls>=100&&maxGap<=20); // 2s lease still executes inside response wait.
  tick=0;auto fatal=[](const char*,size_t)->int{return -2;};assert(webservertiming::write(asset.data(),asset.size(),0,2500,500,fatal,now,idle,service)==0&&tick==0);
  tick=20;WebServer costly;int costlyCalls=0;costly._waitHandler=[&]{++costlyCalls;tick+=75;};costly._serviceWait();assert(costlyCalls==1&&tick==95);costly._serviceWait();assert(costlyCalls==1);tick+=19;costly._serviceWait();assert(costlyCalls==1);++tick;costly._serviceWait();assert(costlyCalls==2); // Bus time cannot cause re-service on every received byte.
+ { // r33: framing of kept-alive requests, from bytes already received (no waiting).
+  auto done=[](const std::string&r){return webservertiming::requestComplete(r.data(),r.size());};
+  auto keeps=[](const std::string&r){return webservertiming::wantsKeepAlive(r.data(),webservertiming::headerEnd(r.data(),r.size()));};
+  std::string get="GET /api/state HTTP/1.1\r\nHost: 192.168.4.1\r\n\r\n";
+  assert(!done("")&&done(get)&&keeps(get));for(size_t i=1;i<get.size();++i)assert(!done(get.substr(0,i)));
+  std::string post="POST /api/train HTTP/1.1\r\nCONTENT-length: 5\r\nConnection: Close\r\n\r\n";
+  assert(!done(post)&&!done(post+"mask")&&done(post+"mask=")&&done(post+"mask=GET /")&&!keeps(post+"mask="));
+  assert(!keeps("GET / HTTP/1.1\r\nConnection: keep-alive, close\r\n\r\n"));
+  assert(done("POST / HTTP/1.1\r\nX-Content-Length: 99\r\n\r\n"));
+  assert(done("POST / HTTP/1.1\r\nContent-Length: 999999\r\n\r\n")); // parser answers 413
+  assert(done(std::string(8193,'x'))&&!done(std::string(8192,'x')));
+  std::string nul("POST / HTTP/1.1\r\nContent-Length: 3\r\n\r\n");assert(!done(nul+std::string("\0\r",2))&&done(nul+std::string("\0\r\n",3)));
+ }
  running=true;finishInWait=false;serviceHttpWait();assert(web.cancels==0);
  finishInWait=true;lastStopReason="completed";serviceHttpWait();assert(!running&&web.cancels==0);
  running=true;lastStopReason="position_feedback_lost";serviceHttpWait();assert(!running&&web.cancels==1);

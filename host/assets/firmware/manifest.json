@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2.2.5-r32.4",
+  "version": "2.2.5-r33.0",
   "board": "esp32dev",
   "chip": "esp32",
   "baud": 230400,
@@ -37,11 +37,11 @@
       "name": "firmware.bin",
       "offset": "0x10000",
       "offset_int": 65536,
-      "bytes": 1008912,
-      "sha256": "16e40b6dc393e1ad98873549a2a8616b0670cbbe70c6537c1f7d95766a600ccf"
+      "bytes": 961184,
+      "sha256": "18d4c4ae839d0b32022880028306ee216f19c7daf1c892022951cf10c15de990"
     }
   ],
-  "built_at": "2026-11-11T08:27:57-06:00",
-  "git_commit": "75fa1f2",
+  "built_at": "2026-11-22T14:21:23+08:00",
+  "git_commit": "b51f79a",
   "note": "现场只烧录这份冻结镜像；不在客户机上编译。"
 }
