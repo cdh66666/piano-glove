@@ -1,26 +1,201 @@
 # 钢琴手套 · Piano Glove
 
-这是钢琴辅助训练手套的 Windows 软件与 ESP32 固件源码。桌面软件包括手指训练、曲库、PDF 原谱识别与校对、练习曲谱传输和读谱教程。
+<p align="center">
+  <img src="docs/img/hero.jpg" width="860" alt="钢琴手套实物">
+</p>
 
-## 当前软件
+戴在手上的钢琴练习手套：6 个小舵机通过连杆带着手指按下、抬起，照着曲谱一个音一个音地走。
+结构、主控固件、电脑软件、手机网页都是自己做的；不看谱的人也能跟着弹。
 
-- 自动检查无提示的音和人工确认的音合并计算校对进度；识别可能漏音或出错，仍可对照原谱修改。
-- 在曲库中播放或发送曲谱时，软件会把保存的修改合并回完整曲谱。导入 PDF 与软件自带曲谱分别保存。
-- 启动时不会自动恢复上次退出的转换队列；同一次运行中切换页面不影响正在进行的转换。
-- 未印指法的音可能使用软件估计的练习指法，使用时可在校对页检查和修改。
+**下载**：[最新版 Releases](https://github.com/cdh66666/piano-glove/releases/latest)（Windows 单文件程序，双击运行，软件里能一键更新手套固件）
 
-## 仓库与资源
+| | |
+|---|---|
+| 舵机 | 6 个飞特 STS3032（拇指 2 个，其余四指各 1 个），单总线 1 Mbps |
+| 主控 | 微雪 Servo Driver with ESP32，自研固件 `2.2.5-r33.0`（界面显示 v3.4） |
+| 控制 | 电脑 USB，或手机连手套自己的 Wi-Fi 打开网页，不装 App |
+| 曲谱 | 手套里最多存 100 首，脱离电脑也能放；PDF 五线谱可转成曲谱 |
+| 结构 | 全部 3D 打印：49 件、4 盘，PLA 约 246 g，约 11.4 小时 |
+| 保护 | 行程限制在校准范围内，掉线自停，过温 / 电压异常自停，随时可按停止 |
 
-`host/` 是桌面软件和识谱代码，`firmware/` 是主控固件，`tools/` 包含打包与离线模拟工具。用户的校对记录、设备数据、原谱 PDF 和预计算识谱缓存未包含在公开仓库中。完整软件自带曲谱需要另行取得有权使用的 `host/assets/score-library/` 资源及其 `manifest.json`；仅克隆此仓库无法重建包含 100 首曲谱的交付程序。
+---
 
-Windows 单文件程序没有放入 Git 仓库；打包时使用 WebView2，目标电脑如未安装对应运行组件需要另行安装。手套连接所需的 USB 驱动取决于目标电脑的配置。
+## 戴上的样子
 
-## 构建与验证
+<table>
+<tr>
+<td width="33%"><img src="docs/img/wear_back.jpg" alt="手背面"></td>
+<td width="33%"><img src="docs/img/wear_palm.jpg" alt="手心面"></td>
+<td width="34%"><img src="docs/img/wear_move.gif" alt="戴上后手指活动"></td>
+</tr>
+<tr>
+<td align="center">手背：四指连杆 + 拇指双舵机，主控盒绑在小臂</td>
+<td align="center">手心：指尖、手掌、手腕绑带</td>
+<td align="center">戴上后手指活动（早期黑色版）</td>
+</tr>
+</table>
 
-安装 `tools/requirements-runtime-build.txt` 中的依赖并准备上述曲谱资源后，可在 Windows 使用：
+---
+
+## 结构
+
+<p align="center">
+  <img src="docs/img/exploded.png" width="820" alt="整机爆炸图">
+</p>
+<p align="center">整机爆炸图：指托 → 指骨连杆 → 轴承座 → 舵机与加长臂 → 手背主座 → 主控盒</p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/fingers.jpg" alt="四指实物"></td>
+<td width="50%"><img src="docs/img/thumb.jpg" alt="拇指实物"></td>
+</tr>
+<tr>
+<td align="center">四指：舵机臂 → 加长臂 → 球头连杆 → 指骨</td>
+<td align="center">拇指：两个舵机，一个按压、一个侧摆</td>
+</tr>
+<tr>
+<td><img src="docs/img/render_fingers.jpg" alt="四指传动"></td>
+<td><img src="docs/img/render_thumb.jpg" alt="拇指传动"></td>
+</tr>
+<tr>
+<td align="center">四指传动（CAD）</td>
+<td align="center">拇指传动（CAD）</td>
+</tr>
+<tr>
+<td><img src="docs/img/render_front.jpg" alt="整机"></td>
+<td><img src="docs/img/render_box.jpg" alt="主控盒"></td>
+</tr>
+<tr>
+<td align="center">整机（CAD）</td>
+<td align="center">主控盒：主控板、电池、充电板、开关</td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/img/assembly.gif" width="640" alt="装配顺序演示"></p>
+<p align="center">装配顺序演示（4 倍速，早期配色和主控盒）</p>
+
+硬件规格、接线、舵机说明见 [hardware/README.md](hardware/README.md)。
+
+---
+
+## 电脑软件
+
+插上 USB 自动连接。下面的界面用模拟手套截图，真手套上是同一套界面。
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/ui_training.gif" alt="手指训练"></td>
+<td width="50%"><img src="docs/img/ui_play.gif" alt="播放曲谱"></td>
+</tr>
+<tr>
+<td align="center">手指训练：逐指 / 组合 / 交替，实时显示每根手指位置</td>
+<td align="center">跟弹：音符从右往左走，手套带着手指按，同时出声</td>
+</tr>
+<tr>
+<td><img src="docs/img/ui_library.png" alt="曲库"></td>
+<td><img src="docs/img/ui_review.png" alt="PDF 识谱与校对"></td>
+</tr>
+<tr>
+<td align="center">曲库：播放、送进手套、改指法</td>
+<td align="center">PDF 识谱：音高、时值、指法自动识别，可对照原谱修改</td>
+</tr>
+<tr>
+<td><img src="docs/img/ui_guide.png" alt="读谱小课"></td>
+<td><img src="docs/img/ui_calibrate.png" alt="调手套"></td>
+</tr>
+<tr>
+<td align="center">读谱小课：不会看谱从琴键讲起</td>
+<td align="center">调手套：按自己的手校准，约 1 分钟</td>
+</tr>
+</table>
+
+- 自动识谱可能漏音或出错，校对页会标出拿不准的地方；没印指法的音用软件估计的练习指法，可以改。
+- 完整琴声跟着曲子一起存进手套，换一台电脑播放也有琴声。
+
+---
+
+## 手机
+
+不装 App：手机连手套的 Wi-Fi，浏览器打开 `192.168.4.1`。
+
+<table>
+<tr>
+<td width="25%"><img src="docs/img/m_training.png" alt="手机手指训练"></td>
+<td width="25%"><img src="docs/img/m_library.png" alt="手机曲库"></td>
+<td width="25%"><img src="docs/img/m_play.gif" alt="手机播放"></td>
+</tr>
+<tr>
+<td align="center">点手指</td>
+<td align="center">手套里的曲子</td>
+<td align="center">播放（50% 速度）</td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/img/ui_phone_connect.png" width="640" alt="手机连接说明"></p>
+<p align="center">电脑软件里的“手机连接”：两个码扫完就能用</p>
+
+### 连接稳不稳，量出来看（固件 r33.0）
+
+<p align="center"><img src="docs/img/latency.png" width="720" alt="改前改后最慢响应"></p>
+
+之前一台手机信号差，会把别的手机和电脑一起拖住。r33.0 改成：
+
+- 热点用 20 MHz，开机先扫描、挑最空的信道
+- 网页服务 8 个连接同时不阻塞 + 长连接，慢手机只慢它自己
+- 两台手机先后连，不再互相踢掉
+- 打开电脑程序时手套不重启
+
+安卓（荣耀）真机确认不卡；苹果还没有真机验证。
+
+---
+
+## 系统组成
+
+```mermaid
+flowchart LR
+  PDF[PDF 五线谱] --> SW[电脑软件<br/>识谱 / 校对 / 训练]
+  SW -- USB 115200 --> MCU[ESP32 主控<br/>曲库 / 播放时钟 / 保护]
+  PHONE[手机浏览器] -- 手套 Wi-Fi --> MCU
+  MCU -- 总线 1 Mbps --> S[6 个舵机]
+  S --> LINK[球头连杆] --> HAND[手指按键]
+  S -- 位置 / 电压 / 温度 --> MCU
+```
+
+| 目录 | 内容 |
+|---|---|
+| `firmware/` | ESP32 主控固件（PlatformIO）：舵机总线、校准、曲库、播放、热点网页 |
+| `firmware/phone-ui/` | 手机网页，编译时压缩进固件 |
+| `host/` | 电脑软件：界面、PDF 识谱与校对、设备通信 |
+| `tools/` | 打包、模拟手套、虚拟手机、测试工具 |
+| `hardware/` | 硬件规格与接线说明 |
+| `docs/` | 设计、测试记录与图片 |
+
+## 没有手套也能跑
+
+```powershell
+python tools/dev/dev_preview.py
+```
+
+浏览器打开 http://127.0.0.1:8130/ ，连的是模拟手套。手机页：
+
+```powershell
+python tools/phone_sim/virtual_phone.py
+```
+
+## 构建
+
+固件：
+
+```powershell
+pio run -d firmware
+```
+
+电脑软件（先装 `tools/requirements-runtime-build.txt` 里的依赖）：
 
 ```powershell
 python tools/build_customer_runtime.py --single-exe --lightweight --work <构建目录> --output <输出文件.exe>
 ```
 
-界面、识谱与设备通信的测试位于 `host/tests/`；部分历史界面模拟测试的假 DOM 需要适配现版界面。软件识别和离线模拟结果不等同于实物演奏或人工逐音验收。
+- 仓库不含软件自带的 100 首曲谱资源（`host/assets/score-library/`）、3D 模型源文件和校对记录；只克隆仓库不能重新打出含曲谱的完整程序。
+- 测试在 `host/tests/` 和 `firmware/tests/`，部分历史用例依赖旧界面或特定编译环境。
+- 刷固件前先备份；舵机会主动带动手指，第一次用先做“调手套”。
