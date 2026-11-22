@@ -74,6 +74,8 @@
 <p align="center"><img src="docs/img/assembly.gif" width="640" alt="装配顺序演示"></p>
 <p align="center">装配顺序演示（4 倍速，早期配色和主控盒）</p>
 
+**整机 CAD**：[piano-glove_assembly_20261111.step.zip](https://github.com/cdh66666/piano-glove/releases/download/v2.6/piano-glove_assembly_20261111.step.zip)（30 MB，解压后 STEP 121 MB，Fusion 可直接打开；静态摆放，没做全行程碰撞检查）
+
 硬件规格、接线、舵机说明见 [hardware/README.md](hardware/README.md)。
 
 ---
@@ -196,6 +198,6 @@ pio run -d firmware
 python tools/build_customer_runtime.py --single-exe --lightweight --work <构建目录> --output <输出文件.exe>
 ```
 
-- 仓库不含软件自带的 100 首曲谱资源（`host/assets/score-library/`）、3D 模型源文件和校对记录；只克隆仓库不能重新打出含曲谱的完整程序。
+- 仓库不含软件自带的 100 首曲谱资源（`host/assets/score-library/`）和校对记录；只克隆仓库不能重新打出含曲谱的完整程序。
 - 测试在 `host/tests/` 和 `firmware/tests/`，部分历史用例依赖旧界面或特定编译环境。
 - 刷固件前先备份；舵机会主动带动手指，第一次用先做“调手套”。
