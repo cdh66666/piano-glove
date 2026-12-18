@@ -1,0 +1,79 @@
+{
+  "center": [
+    -6.553318218215303,
+    -17.772503588909725,
+    25.699996948242188
+  ],
+  "layers": [
+    {
+      "id": "dummy_hand",
+      "label": "白色可动假手对位参考（InMoov 16件打印包在下方下载）",
+      "color": "#e2e8f0",
+      "opacity": 0.92,
+      "visible": true,
+      "byteOffset": 0,
+      "vertexCount": 334290,
+      "triCount": 111430
+    },
+    {
+      "id": "orig_sleeves",
+      "label": "原版四指直插指套（食/中/无名/小指 ×8件）",
+      "color": "#334155",
+      "opacity": 1.0,
+      "visible": true,
+      "byteOffset": 8022960,
+      "vertexCount": 213336,
+      "triCount": 71112
+    },
+    {
+      "id": "orig_links",
+      "label": "原版四指五连杆机构（DE/EGI/FGH/HJK/MK ×20件）",
+      "color": "#38bdf8",
+      "opacity": 1.0,
+      "visible": true,
+      "byteOffset": 13143024,
+      "vertexCount": 47016,
+      "triCount": 15672
+    },
+    {
+      "id": "orig_brass",
+      "label": "M3 黄铜六角铜柱 + 鱼眼拉杆（×4路，附3D打印替代件）",
+      "color": "#eab308",
+      "opacity": 1.0,
+      "visible": true,
+      "byteOffset": 14271408,
+      "vertexCount": 2208,
+      "triCount": 736
+    },
+    {
+      "id": "dorsal_3032",
+      "label": "4× STS3032-C001 适配背板总成（零干涉直装）",
+      "color": "#f97316",
+      "opacity": 1.0,
+      "visible": true,
+      "byteOffset": 14324400,
+      "vertexCount": 213252,
+      "triCount": 71084
+    },
+    {
+      "id": "thumb_3032",
+      "label": "1 舵机简化直插拇指（STS3032-C001，已去3舵机）",
+      "color": "#10b981",
+      "opacity": 1.0,
+      "visible": true,
+      "byteOffset": 19442448,
+      "vertexCount": 71334,
+      "triCount": 23778
+    },
+    {
+      "id": "spine_base",
+      "label": "适配主干 Spine + 原版手腕/手臂底座",
+      "color": "#1e293b",
+      "opacity": 1.0,
+      "visible": true,
+      "byteOffset": 21154464,
+      "vertexCount": 76524,
+      "triCount": 25508
+    }
+  ]
+}

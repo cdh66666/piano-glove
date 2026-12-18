@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>新版钢琴手套（五路直插版）3D 总装与假手预览</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: rgba(15, 23, 42, 0.90);
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 60% 35%, #172554 0%, #0b1120 68%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  #gl { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #gl:active { cursor: grabbing; }
+
+  .sidebar {
+    position: fixed; top: 14px; left: 14px; width: 318px; max-height: calc(100vh - 28px);
+    overflow-y: auto; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 16px; backdrop-filter: blur(12px);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45); z-index: 10;
+  }
+  .title { font-size: 15px; font-weight: 700; line-height: 1.35; margin-bottom: 4px; }
+  .subtitle { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3);
+  }
+  .badge.amber {
+    background: rgba(245, 158, 11, 0.14); color: #fcd34d; border-color: rgba(245, 158, 11, 0.32);
+  }
+  .sec-title {
+    font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.06em;
+    text-transform: uppercase; margin: 12px 0 7px;
+  }
+  .views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .btn {
+    appearance: none; border: 1px solid var(--border); background: rgba(30, 41, 59, 0.85);
+    color: var(--text); font-size: 12px; padding: 6px 8px; border-radius: 8px;
+    cursor: pointer; transition: all 0.15s; text-align: center; text-decoration: none; display: inline-block;
+  }
+  .btn:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.18); }
+  .btn.primary {
+    width: 100%; margin-top: 10px; padding: 9px 12px; font-weight: 600;
+    background: linear-gradient(135deg, #0284c7, #2563eb); border-color: rgba(125, 211, 252, 0.5);
+  }
+  .btn.primary:hover { filter: brightness(1.1); }
+
+  .layer-item {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    border-radius: 8px; cursor: pointer; user-select: none;
+    transition: background 0.12s; font-size: 12.5px;
+  }
+  .layer-item:hover { background: rgba(148, 163, 184, 0.1); }
+  .layer-item input { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+  .swatch { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.28); }
+  .layer-name { flex: 1; line-height: 1.25; }
+
+  .slider-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .slider-row input { flex: 1; accent-color: var(--accent); }
+
+  .note {
+    margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 11.5px; line-height: 1.5;
+    background: rgba(30, 41, 59, 0.72); border: 1px solid var(--border); color: #cbd5e1;
+  }
+  .hud {
+    position: fixed; bottom: 14px; right: 16px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px;
+    font-size: 12px; color: var(--muted); backdrop-filter: blur(8px);
+  }
+  #loading {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    background: rgba(11, 17, 32, 0.92); z-index: 50; font-size: 14px;
+  }
+  .spinner {
+    width: 30px; height: 30px; border: 3px solid rgba(56,189,248,0.2);
+    border-top-color: #38bdf8; border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 720px) {
+    .sidebar { width: calc(100vw - 24px); max-height: 44vh; top: auto; bottom: 12px; left: 12px; }
+    .hud { display: none; }
+  }
+</style>
+<style>
+body{background:radial-gradient(ellipse at 65% 40%,#233849,#0a1520 78%);font:14px/1.65 "Microsoft YaHei",sans-serif;color:#e4ecf3}
+#gl{position:absolute;right:0;width:calc(100% - 332px);height:100%;touch-action:none}
+aside{position:absolute;left:0;top:0;height:100%;overflow:auto;width:332px;background:#0d1b27;padding:24px;border-right:1px solid #344756}
+h1{font-size:24px;margin:8px 0}small{color:#79dfcb;letter-spacing:2px}p{color:#aec0cf;margin:10px 0}b{color:#ffcb86}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:16px 0}button,a{background:#203342;color:#e5eff9;border:1px solid #334858;padding:9px 4px;border-radius:7px;cursor:pointer;font:inherit;text-align:center;text-decoration:none}
+button.on,button:hover,a:hover{background:#8fe3d1;color:#0b2630}a{display:block;margin:7px 0}label{display:inline-block;margin:3px 12px 3px 0;font-size:13px}input{accent-color:#60d9bd;vertical-align:middle}input[type=range]{width:100%}hr{border:0;border-top:1px solid #304353;margin:18px 0}
+#hint{position:absolute;right:18px;bottom:14px;color:#99b4c5;pointer-events:none;font-size:12px}#warn{color:#ffc686;background:#31291f;padding:8px;border-radius:6px}#loading{z-index:10}
+@media(max-width:740px){aside{top:54%;height:46%;width:100%;padding:12px 18px}#gl{width:100%;height:54%}#hint{display:none}h1{font-size:18px;display:inline;margin-left:12px}nav{grid-template-columns:repeat(3,1fr);margin:8px 0}button{padding:5px}}
+</style></head><body>
+<div id="loading"><span id="loadText">正在载入几何数据…</span></div><canvas id="gl"></canvas>
+<aside><small>STUDIO  /  09　结构评审</small><h1>五指钢琴手套</h1>
+<div id="warn">可切片假手　·　手套仍待验证</div>
+<a href="InMoov_11plates.zip" style="background:#9de7d5;color:#0b2332;font-weight:bold" download>下载假手 · 11 盘 STL ↓</a><nav id="tabs"></nav>
+<h3 id="head"></h3><p id="desc"></p>
+<div id="control"><b id="angle"></b><input id="slider" type="range" min="0" max="100" value="0"></div>
+<div id="layers"></div><nav><button id="home">复位视角</button><button id="spinBtn" onclick="toggleAutoSpin()">自动旋转</button></nav>
+<hr><small>09　固定与验证</small><p>配新版机构先试 01B（拇指和食指），原版假手选 01。两盘只选其一。按自己的机型重新切片。</p><a href="report9.html">查看切片记录、轨迹和受力 ↗</a><a href="Mount9.zip" download>下载拇指支架 STEP 与候选分件</a>
+<p>背板按四路各 4 N 做静力试算。最细网格下最大位移 0.118 mm，峰值应力 6.01 MPa。孔边峰值仍随网格变化。</p>
+<a href="evidence.html">v8 背板试算与旧版数据 ↗</a>
+<a href="V8-review.zip" download>v8 归档 · 旧拇指勿混装</a>
+<a href="InMoov_RightHand_Printable_STL.zip" download>InMoov 原始分件 · 16 个 STL</a>
+<p>压缩包 inputs 内的 v7 仅供复算。未验证打印公差、销轴承载、走线和真人安全。</p></aside>
+<div id="hint">拖动旋转　·　滚轮缩放　·　Shift 拖动平移</div>
+<script>
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl', { antialias: true, alpha: true });
+if (!gl) {
+  document.getElementById('loadText').textContent = '当前浏览器不支持 WebGL';
+  throw new Error('No WebGL');
+}
+
+const vsSrc = `
+  attribute vec3 aPos;
+  attribute vec3 aNorm;
+  uniform mat4 uMVP;
+  uniform mat4 uModel;
+  varying vec3 vNorm;
+  varying vec3 vPos;
+  void main() {
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vPos = wp.xyz;
+    vNorm = mat3(uModel) * aNorm;
+    gl_Position = uMVP * vec4(aPos, 1.0);
+  }
+`;
+const fsSrc = `
+  precision mediump float;
+  varying vec3 vNorm;
+  varying vec3 vPos;
+  uniform vec3 uColor;
+  uniform float uAlpha;
+  uniform vec3 uEye;
+  void main() {
+    vec3 N = normalize(vNorm);
+    if (!gl_FrontFacing) N = -N;
+    vec3 V = normalize(uEye - vPos);
+    vec3 L1 = normalize(vec3(0.55, 0.85, 0.65));
+    vec3 L2 = normalize(vec3(-0.7, -0.3, -0.5));
+    float d1 = max(dot(N, L1), 0.0);
+    float d2 = max(dot(N, L2), 0.0) * 0.35;
+    float hemi = 0.24 + 0.14 * (N.y * 0.5 + 0.5);
+    vec3 H = normalize(L1 + V);
+    float spec = pow(max(dot(N, H), 0.0), 36.0) * 0.28;
+    vec3 col = uColor * (hemi + d1 * 0.68 + d2) + vec3(1.0) * spec;
+    gl_FragColor = vec4(col, uAlpha);
+  }
+`;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+const loc = {
+  aPos: gl.getAttribLocation(prog, 'aPos'),
+  aNorm: gl.getAttribLocation(prog, 'aNorm'),
+  uMVP: gl.getUniformLocation(prog, 'uMVP'),
+  uModel: gl.getUniformLocation(prog, 'uModel'),
+  uColor: gl.getUniformLocation(prog, 'uColor'),
+  uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
+  uEye: gl.getUniformLocation(prog, 'uEye'),
+};
+
+function hexToRgb(h) {
+  const v = parseInt(h.slice(1), 16);
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+}
+function perspective(fov, asp, near, far) {
+  const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+  return new Float32Array([f/asp,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+}
+function lookAt(eye, tgt, up) {
+  let zx = eye[0]-tgt[0], zy = eye[1]-tgt[1], zz = eye[2]-tgt[2];
+  let l = Math.hypot(zx, zy, zz) || 1; zx/=l; zy/=l; zz/=l;
+  let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+  l = Math.hypot(xx, xy, xz) || 1; xx/=l; xy/=l; xz/=l;
+  let yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+  return new Float32Array([
+    xx, yx, zx, 0,
+    xy, yy, zy, 0,
+    xz, yz, zz, 0,
+    -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+    -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+    -(zx*eye[0]+zy*eye[1]+zz*eye[2]),
+    1
+  ]);
+}
+function mul4(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++)
+      o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+  return o;
+}
+function rotX(a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
+}
+
+// Camera state
+let yaw = 0.55, pitch = 0.22, dist = 480;
+let panX = -35, panY = 0;
+let autoSpin = false;
+let sceneLayers = [];
+
+window.setView = (y, p, d, px = -35) => { yaw = y; pitch = p; dist = d; panX = px; panY = 0; autoSpin = false; updateSpinBtn(); };
+window.toggleAutoSpin = () => { autoSpin = !autoSpin; updateSpinBtn(); };
+function updateSpinBtn() {
+  const b = document.getElementById('spinBtn');
+  b.style.borderColor = autoSpin ? '#38bdf8' : '';
+  b.textContent = autoSpin ? '停止旋转' : '自动旋转';
+}
+
+// Pointer controls
+let dragging = false, panMode = false, lx = 0, ly = 0;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  dragging = true; panMode = (e.button === 2 || e.shiftKey);
+  lx = e.clientX; ly = e.clientY; autoSpin = false; updateSpinBtn();
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly;
+  lx = e.clientX; ly = e.clientY;
+  if (panMode) {
+    panX -= dx * dist * 0.0014;
+    panY += dy * dist * 0.0014;
+  } else {
+    yaw -= dx * 0.008;
+    pitch = Math.max(-1.48, Math.min(1.48, pitch + dy * 0.008));
+  }
+});
+canvas.addEventListener('pointerup', () => dragging = false);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  dist = Math.max(120, Math.min(820, dist * (1 + e.deltaY * 0.001)));
+}, { passive: false });
+
+const handAlphaEl = document.getElementById('handAlpha');
+if (handAlphaEl) {
+  handAlphaEl.addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    document.getElementById('handAlphaVal').textContent = Math.round(v * 100) + '%';
+    const h = sceneLayers.find(l => l.id === 'dummy_hand');
+    if (h) h.opacity = v;
+  });
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(canvas.clientWidth * dpr);
+  canvas.height = Math.floor(canvas.clientHeight * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Model orientation: stand upright (fingers UP, wrist DOWN) -> rotate +90deg around X
+const modelMat = rotX(Math.PI / 2);
+
+function render() {
+  if (autoSpin) yaw += 0.0055;
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  const eye = [
+    panX + dist * Math.cos(pitch) * Math.sin(yaw),
+    panY + dist * Math.sin(pitch),
+    dist * Math.cos(pitch) * Math.cos(yaw)
+  ];
+  const tgt = [panX, panY, 0];
+  const proj = perspective(Math.PI / 4.2, canvas.width / Math.max(1, canvas.height), 2, 2000);
+  const view = lookAt(eye, tgt, [0, 1, 0]);
+  const vp = mul4(proj, view);
+  const mvp = mul4(vp, modelMat);
+
+  gl.uniformMatrix4fv(loc.uMVP, false, mvp);
+  gl.uniformMatrix4fv(loc.uModel, false, modelMat);
+  gl.uniform3fv(loc.uEye, eye);
+
+  // Draw opaque layers first, then semi-transparent layers
+  const ordered = [...sceneLayers].sort((a, b) => (b.opacity >= 0.99 ? 1 : 0) - (a.opacity >= 0.99 ? 1 : 0));
+  for (const l of ordered) {
+    if (!l.visible) continue; const M=pose(l);gl.uniformMatrix4fv(loc.uModel,false,M);gl.uniformMatrix4fv(loc.uMVP,false,mul4(vp,M));
+    gl.depthMask(l.opacity >= 0.99);
+    gl.bindBuffer(gl.ARRAY_BUFFER, l.vbo);
+    gl.enableVertexAttribArray(loc.aPos);
+    gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(loc.aNorm);
+    gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 24, 12);
+    gl.uniform3fv(loc.uColor, l.rgb);
+    gl.uniform1f(loc.uAlpha, l.opacity);
+    gl.drawArrays(gl.TRIANGLES, 0, l.vertexCount);
+  }
+  gl.depthMask(true);
+  requestAnimationFrame(render);
+}
+
+const $=id=>document.getElementById(id);
+let mode='n',a=0;
+const views={
+ n:['新装配','五指采用同款五连杆','选「拇指按压」拖动滑杆。橙色侧架借用主干侧面和背面各两孔，白色假指仍为独立定位。点下方按钮下载分盘假手。',.63,.30,490,0,-18],
+ v:['旧版拇指','v8 单摇臂','原版单环绕固定轴摆动，切回「拇指按压」看新版双节如何屈伸。',-.98,.22,280,0,0],o:['对照 v7','旧杆端仍在原舵机位置','旧拉杆与背板的相交体积逐件合计 146.53 mm³。白色是静态占位手，不能用来判断关节运动。',.63,.30,490,0,-18],
+ b:['传动细节','让舵臂沿推拉方向扫动','食、中、无名、小指的中立球心距依次为 55.34、52.15、47.61、39.11 mm。舵臂外孔约 Ø1，不能直装 M3。暂缓购买杆端。',.68,.54,175,0,0],
+ t:['拇指按压','一颗舵机带动双节指套','沿 45° 方向安装。蓝色指套朝指腹开口，白色假拇指为四个实际分件。滑杆控制三角件角度，按销孔位置解算各杆。只有几何运动，未模拟触键力。',-1.29,-.60,300,0,0],
+ f:['四指屈伸','从原始销孔重建指节','每指六件，按近、中、远三段绕各自铰轴转动。滑杆指定关节比例，仅检验假指自身。未由手套驱动。',2.37,.35,210,0,0],
+ i:['假手分件','InMoov 右手 · 原始比例','按压缩包顺序分格摆放，保留各 STL 内部排版。五指、掌骨、护壳和腕部共 16 个文件，可单独隐藏。',.24,.24,820,0,0]
+};
+function choose(k){
+ mode=k;let [label,h,d,y,q,r,x,w]=views[k];$('head').textContent=h;$('desc').textContent=d;
+ setView(k==='n'||k==='o'?-.78:y,q,k==='b'?218:r,x);panY=k==='b'?-5:w;
+ $('control').hidden=!['f','t'].includes(k);$('slider').value=0;change();
+ for(let b of $('tabs').children)b.className=b.dataset.key==k?'on':'';
+ $('layers').replaceChildren();
+ for(let l of sceneLayers)l.visible=l.mode.includes(k);
+ for(let name of new Set(sceneLayers.filter(l=>l.visible).map(l=>l.label))){
+ let tag=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=true;
+ box.onchange=()=>sceneLayers.filter(l=>l.mode.includes(k)&&l.label==name).forEach(l=>l.visible=box.checked);
+ tag.append(box,' '+name);$('layers').append(tag)}
+}
+function change(){a=Number($('slider').value)/100;$('angle').textContent=mode=='t'?'三角件转角 '+(9*a).toFixed(1)+'°':'近 / 中 / 远　'+[12,30,19.5].map(u=>(a*u).toFixed(1)+'°').join(' · ')}
+$('slider').oninput=change;$('home').onclick=()=>choose(mode);
+for(let [k,v] of Object.entries(views)){let b=document.createElement('button');b.textContent=v[0];b.dataset.key=k;b.onclick=()=>choose(k);$('tabs').append(b)}
+function shift(y,z){let m=rotX(0);m[13]=y;m[14]=z;return m}
+function around(y,z,t){return mul4(shift(y,z),mul4(rotX(t),shift(-y,-z)))}
+function pose(l){
+ let m=rotX(Math.PI/2),q=-a*Math.PI*24/180;
+ if(mode==='t'){
+ if(l.move==='rock'||l.move==='horn')m=mul4(m,around(-19,l.move==='rock'?4:42,q));
+ if(l.move==='rod')m=mul4(m,shift(9.75*(Math.cos(q)-1),9.75*Math.sin(q)));
+ }
+ if(mode==='f'){m=rotX(-Math.PI/2);l.move.ax.forEach((p,i)=>{m=mul4(m,around(p[1],p[2],a*[12,30,19.5][i]*Math.PI/180))})}
+ if(mode==="t"){m[12]+=60;m[13]+=15;m[14]+=24} return m
+}
+
+async function init() {
+  try {
+    const manifest = await (await fetch('./review.json')).json();
+    document.getElementById('loadText').textContent = '正在解压 3D 网格...';
+    const gzRes = await fetch('./review.gz');
+    const ds = new DecompressionStream('gzip');
+    const rawBuf = await new Response(gzRes.body.pipeThrough(ds)).arrayBuffer();
+
+    const listEl = document.getElementById('layers');
+    for (const info of manifest.layers) {
+      const slice = Float32Array.from(new Int16Array(rawBuf, info.byteOffset, info.vertexCount * 6),(v,i)=>v/(i%6<3?100:30000));
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, slice, gl.STATIC_DRAW);
+      const layer = {
+        ...info,
+        rgb: hexToRgb(info.color),
+        vbo
+      };
+      sceneLayers.push(layer);
+
+    }
+    choose("n");
+    document.getElementById('loading').style.display = 'none';
+    requestAnimationFrame(render);
+  } catch (err) {
+    document.getElementById('loadText').textContent = '加载失败：' + err.message;
+    console.error(err);
+  }
+}
+init();
+</script>
+</body>
+</html>

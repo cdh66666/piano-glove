@@ -20,6 +20,14 @@
 
 ---
 
+## 新版：五路直插版（2026-12，结构资料在 [`v2-五路直插版/`](v2-五路直插版/00_请先读.md)）
+
+> **先看这个**：2026-12 的新一代结构 = 5 个 STS3032 舵机**五路直插** + 手套本体 + 可打印假手（先用假手测试）。
+> 在线 3D 预览：https://raft.donghao.diy/artifacts/EgozVuc1DhhnvCekQJCqTb ｜ 审阅稿：https://raft.donghao.diy/artifacts/F6EdAMEXmEQjXLha4umRmQ
+> 目录说明、当前进度和给本地 ChatGPT 的入口见 [`v2-五路直插版/00_请先读.md`](v2-五路直插版/00_请先读.md)。
+
+---
+
 ## 戴上的样子
 
 <table>

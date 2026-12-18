@@ -1,0 +1,318 @@
+{
+  "model_type": "dimension-calibrated artistic skin mesh; not a measured mean 3D shape",
+  "units": "mm",
+  "population": "Japanese adult male; AIST hand 2004-2011 n=327, forearm AIST 1997-98 young male n=110",
+  "source_geometry": "MakeHuman hm08 CC0; modeled shape, not a scan",
+  "datums": {
+    "stylion_level_y": 0,
+    "wrist_crease_y": 6.2,
+    "elbow_radiale_y": -241.2,
+    "proximal_cut_y": -256.2
+  },
+  "digits": {
+    "2": {
+      "name": "index",
+      "tip": 180.9,
+      "dorsal": 82.4,
+      "length": 71.3,
+      "pipw": 18.0,
+      "pipd": 16.8,
+      "dipw": 15.6,
+      "dipd": 13.0,
+      "tipw": 13.9,
+      "cx": -26.576667899727756,
+      "root": 98.5,
+      "original_root": 96.8773988045661,
+      "original_tip": 167.611038,
+      "joint2": 127.21791461980669,
+      "joint3": 153.5594502573691,
+      "crease_datum": 109.60000000000001
+    },
+    "3": {
+      "name": "middle",
+      "tip": 189.6,
+      "dorsal": 93.4,
+      "length": 79.5,
+      "pipw": 18.1,
+      "pipd": 17.3,
+      "dipw": 15.9,
+      "dipd": 13.6,
+      "tipw": 15.1,
+      "cx": -1.5533435874819514e-14,
+      "root": 96.19999999999999,
+      "original_root": 96.42378062652644,
+      "original_tip": 176.674622,
+      "joint2": 130.76085182468572,
+      "joint3": 159.9930723279821,
+      "crease_datum": 110.1
+    },
+    "4": {
+      "name": "ring",
+      "tip": 180.4,
+      "dorsal": 88.7,
+      "length": 74.5,
+      "pipw": 17.0,
+      "pipd": 16.1,
+      "dipw": 14.9,
+      "dipd": 12.7,
+      "tipw": 14.5,
+      "cx": 20.387288954449858,
+      "root": 91.7,
+      "original_root": 90.01907354804663,
+      "original_tip": 167.010071,
+      "joint2": 123.64911856716867,
+      "joint3": 150.92327359351572,
+      "crease_datum": 105.9
+    },
+    "5": {
+      "name": "little",
+      "tip": 153.4,
+      "dorsal": 69.0,
+      "length": 59.0,
+      "pipw": 15.0,
+      "pipd": 14.3,
+      "dipw": 13.4,
+      "dipd": 11.5,
+      "tipw": 12.0,
+      "cx": 39.880730257041485,
+      "root": 84.4,
+      "original_root": 81.21418703772727,
+      "original_tip": 135.675232,
+      "joint2": 111.18373118190456,
+      "joint3": 129.17442953124598,
+      "crease_datum": 94.4
+    }
+  },
+  "geometric_validation": {
+    "watertight": true,
+    "winding_consistent": true,
+    "components": 1,
+    "vertices": 29922,
+    "triangles": 59840,
+    "volume_mm3": 1242009.1342815838,
+    "bounds_mm": [
+      [
+        -83.5295425182628,
+        -256.2,
+        -43.67827380848787
+      ],
+      [
+        47.455748532457164,
+        189.60000000000002,
+        37.521638525647006
+      ]
+    ]
+  },
+  "checks": [
+    {
+      "name": "Hand length L01",
+      "target_mm": 189.6,
+      "actual_mm": 189.6,
+      "error_mm": 0.0,
+      "definition": "Stylion datum Y=0 to middle fingertip, axial projection"
+    },
+    {
+      "name": "Hand length L02",
+      "target_mm": 183.4,
+      "actual_mm": 183.4,
+      "error_mm": 0.0,
+      "definition": "Crease datum Y=6.2 to middle fingertip, axial projection"
+    },
+    {
+      "name": "Wrist breadth B02",
+      "target_mm": 58.1,
+      "actual_mm": 58.0947,
+      "error_mm": -0.0053,
+      "definition": "X extent of Y=0 cross section"
+    },
+    {
+      "name": "Wrist thickness D16",
+      "target_mm": 40.6,
+      "actual_mm": 40.6008,
+      "error_mm": 0.0008,
+      "definition": "Z extent of Y=0 cross section"
+    },
+    {
+      "name": "Palm breadth B03 proxy",
+      "target_mm": 83.3,
+      "actual_mm": 83.3,
+      "error_mm": 0.0,
+      "definition": "Oblique section Y + 0.22 X = 92; not palpated metacarpale landmarks"
+    },
+    {
+      "name": "Palm thickness D10 proxy",
+      "target_mm": 32.1,
+      "actual_mm": 32.1,
+      "error_mm": -0.0,
+      "definition": "Vertical ray at model middle MCP reference"
+    },
+    {
+      "name": "Forearm max circumference",
+      "target_mm": 246.7,
+      "actual_mm": 246.7039,
+      "error_mm": 0.0039,
+      "definition": "Maximum of transverse skin sections sampled every 0.5 mm"
+    },
+    {
+      "name": "Forearm reference length",
+      "target_mm": 241.2,
+      "actual_mm": 241.2,
+      "error_mm": 0.0,
+      "definition": "Distance between schematic radiale/stylion datum planes"
+    },
+    {
+      "name": "Elbow-side cut length",
+      "target_mm": 256.2,
+      "actual_mm": 256.2,
+      "error_mm": 0.0,
+      "definition": "Proximal cut to stylion datum"
+    },
+    {
+      "name": "index PIP breadth",
+      "target_mm": 18.0,
+      "actual_mm": 17.9999,
+      "error_mm": -0.0001,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "index PIP depth",
+      "target_mm": 16.8,
+      "actual_mm": 16.7998,
+      "error_mm": -0.0002,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "index DIP breadth",
+      "target_mm": 15.6,
+      "actual_mm": 15.6001,
+      "error_mm": 0.0001,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "index DIP depth",
+      "target_mm": 13.0,
+      "actual_mm": 13.0,
+      "error_mm": 0.0,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "index length datum",
+      "target_mm": 71.3,
+      "actual_mm": 71.3,
+      "error_mm": 0.0,
+      "definition": "Tip minus schematic palmar crease datum; not measured skin crease"
+    },
+    {
+      "name": "middle PIP breadth",
+      "target_mm": 18.1,
+      "actual_mm": 18.1,
+      "error_mm": -0.0,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "middle PIP depth",
+      "target_mm": 17.3,
+      "actual_mm": 17.2998,
+      "error_mm": -0.0002,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "middle DIP breadth",
+      "target_mm": 15.9,
+      "actual_mm": 15.9003,
+      "error_mm": 0.0003,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "middle DIP depth",
+      "target_mm": 13.6,
+      "actual_mm": 13.6001,
+      "error_mm": 0.0001,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "middle length datum",
+      "target_mm": 79.5,
+      "actual_mm": 79.5,
+      "error_mm": 0.0,
+      "definition": "Tip minus schematic palmar crease datum; not measured skin crease"
+    },
+    {
+      "name": "ring PIP breadth",
+      "target_mm": 17.0,
+      "actual_mm": 17.0,
+      "error_mm": 0.0,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "ring PIP depth",
+      "target_mm": 16.1,
+      "actual_mm": 16.0999,
+      "error_mm": -0.0001,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "ring DIP breadth",
+      "target_mm": 14.9,
+      "actual_mm": 14.9005,
+      "error_mm": 0.0005,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "ring DIP depth",
+      "target_mm": 12.7,
+      "actual_mm": 12.7001,
+      "error_mm": 0.0001,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "ring length datum",
+      "target_mm": 74.5,
+      "actual_mm": 74.5,
+      "error_mm": 0.0,
+      "definition": "Tip minus schematic palmar crease datum; not measured skin crease"
+    },
+    {
+      "name": "little PIP breadth",
+      "target_mm": 15.0,
+      "actual_mm": 14.9998,
+      "error_mm": -0.0002,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "little PIP depth",
+      "target_mm": 14.3,
+      "actual_mm": 14.2997,
+      "error_mm": -0.0003,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "little DIP breadth",
+      "target_mm": 13.4,
+      "actual_mm": 13.4006,
+      "error_mm": 0.0006,
+      "definition": "Width at schematic joint plane"
+    },
+    {
+      "name": "little DIP depth",
+      "target_mm": 11.5,
+      "actual_mm": 11.5001,
+      "error_mm": 0.0001,
+      "definition": "Thickness at schematic joint plane"
+    },
+    {
+      "name": "little length datum",
+      "target_mm": 59.0,
+      "actual_mm": 59.0,
+      "error_mm": 0.0,
+      "definition": "Tip minus schematic palmar crease datum; not measured skin crease"
+    }
+  ],
+  "limitations": [
+    "No certified surface accuracy. Joint centers and skin creases are schematic.",
+    "Separate marginal means cannot define a unique average human shape.",
+    "Forearm radiale and stylion levels are engineering datums aligned to the axis, not palpated landmarks.",
+    "PIP/DIP planes inherited from the artistic skeleton; widths/depths calibrated there, positions not anthropometrically validated.",
+    "Thumb web, nail beds, palm circumference and elbow contour are not dimension validated."
+  ]
+}
