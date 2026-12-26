@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2.2.5-r35.0",
+  "version": "2.2.5-r36.0",
   "board": "esp32dev",
   "chip": "esp32",
   "baud": 230400,
@@ -37,12 +37,13 @@
       "name": "firmware.bin",
       "offset": "0x10000",
       "offset_int": 65536,
-      "bytes": 970320,
-      "sha256": "2a407287a6a90344d375633cd4bce3f0805366a56d2ab5c34f903d3675810a97"
+      "bytes": 973632,
+      "sha256": "2e9be2c6420532f19474cf85522fdae52da8770cb04a3d388f5ff2d24812cf7f"
     }
   ],
-  "built_at": "2026-12-25T21:33:54+08:00",
-  "note": "热点五指端点校准，兼容 r34 五路记录。",
+  "built_at": "2026-12-26T10:10:17+08:00",
+  "git_commit": "baa08ea",
+  "note": "五指指套版 r36 单指归位与反馈保护，未完成台架验收。",
   "axes": 5,
   "first_id": 1
 }
