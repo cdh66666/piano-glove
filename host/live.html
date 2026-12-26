@@ -31,7 +31,7 @@
 <div id="bar"></div>
 <pre id="log">加载中…</pre>
 <script>
-const TARGETS = ["拇指侧压", "拇指下压", "食指", "中指", "无名指", "小指"];
+const TARGETS = ["拇指下压", "食指", "中指", "无名指", "小指"];
 let lastLen = -1;
 function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
 function colorize(line){
@@ -44,9 +44,10 @@ function renderBar(txt){
   const bar = document.getElementById("bar");
   let cur = -1, done = 0;
   const m = [...txt.matchAll(/✔ 已编号为 ID (\d+)/g)];
-  done = new Set(m.map(x => +x[1])).size;
-  const wait = txt.match(/>>> 第 (\d) 轮[^]*?$/);
-  cur = wait ? +wait[1] : (done >= 6 ? -1 : done + 1);
+  const start = +(txt.match(/从第 (\d) 轮继续/)?.[1] || 1);
+  done = start - 1 + new Set(m.map(x => +x[1])).size;
+  const wait = [...txt.matchAll(/>>> 第 (\d) 轮/g)].at(-1);
+  cur = wait ? +wait[1] : (done >= TARGETS.length ? -1 : done + 1);
   bar.innerHTML = TARGETS.map((n, i) => {
     const k = i + 1;
     const cls = k <= done ? "step done" : (k === cur ? "step cur" : "step");
@@ -57,7 +58,9 @@ async function tick(){
   try {
     const r = await fetch("assign_log.txt?t=" + Date.now(), {cache: "no-store"});
     if (!r.ok) throw new Error(r.status);
-    const txt = await r.text();
+    const raw = await r.text();
+    const offset = raw.lastIndexOf("五轴舵机 ID 自动编号向导");
+    const txt = offset < 0 ? "等待五轴编号向导开始" : raw.slice(offset);
     const pre = document.getElementById("log");
     const stick = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
     pre.innerHTML = txt.split("\n").map(colorize).join("\n");

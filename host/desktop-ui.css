@@ -75,15 +75,6 @@ body.native-app .settings .sound{font-size:12px;gap:8px;margin-top:1px}
 body.native-app .settings input[type=checkbox]{margin:0;width:14px;height:14px}
 body.native-app .settings #audio-status{font-size:10px;align-self:stretch;margin-top:-16px}
 body.native-app #audio-status:empty{display:none}
-body.native-app .desktop-position-details{border-top:1px solid #DAE3ED;margin-top:auto;padding-top:17px;font-size:11px;color:#83909E}
-body.native-app .desktop-position-details summary{cursor:pointer}
-body.native-app .desktop-position-details .pose-feedback{border:0;background:transparent;padding:15px 0 0;margin:0;display:block}
-body.native-app .desktop-position-details .pose-feedback>span{font-size:10px;color:#83909E}
-body.native-app .desktop-position-details #thumb-pose{display:block;margin-top:10px}
-body.native-app .desktop-position-details .meter-scale{height:85px;background:#F7F9FC;border-color:#D4DFE8}
-body.native-app .desktop-position-details .meter-water{background:#D5E2EB}
-body.native-app .desktop-position-details .meter-value{color:#466D8B;font-size:20px}
-body.native-app .desktop-position-details .meter-range{color:#8B9AA8;font-size:10px}
 body.native-app main>footer{grid-column:1/-1;grid-row:3;display:flex;align-items:center;gap:16px;min-width:0;border:0;padding:4px 2px 0;font-size:11px}
 body.native-app #activity{font-weight:500;color:#6E879C;white-space:nowrap}
 body.native-app #sync{display:block;margin:0;font-size:10px;color:#A2ADBA;white-space:nowrap}

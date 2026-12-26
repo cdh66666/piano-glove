@@ -1,0 +1,88 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>五指行程校准 · 钢琴手套</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6fa;color:#183351;font:16px/1.6 "Microsoft YaHei",sans-serif;margin:0 auto;max-width:1000px;padding:3vw}header,footer,.line,article{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{font-size:26px;margin:0}a{color:#245ba0}p{margin:12px 0;color:#455d76}button{font:inherit;font-weight:bold;color:#164e92;background:#e5efff;border:0;border-radius:9px;padding:11px 16px;cursor:pointer}button:disabled{opacity:.45;cursor:default}#connect,#save{background:#145ab1;color:white}#stop{background:#a72c35;color:white}article,.line{background:white;border-radius:12px;padding:15px;margin:9px 0}article b{min-width:90px}article span{font-variant-numeric:tabular-nums;min-width:105px}small{display:block;color:#58718b}article button{min-width:150px}article.done{box-shadow:inset 4px 0 #127768}#msg{flex:1;min-width:200px;font-weight:bold}footer{padding:10px 0}#notice{color:#994118;font-weight:bold} @media(max-width:700px){article>*{min-width:0!important;width:47%}article span:last-child{width:100%}button{font-size:14px;padding:10px 6px}h1{font-size:21px}}
+</style>
+<header><h1>五指行程校准</h1><a href="/web_piano_glove.html?simple=1">返回调试台</a></header>
+<p>只保留这一个控制页。连接后，手动将每指放在自然抬起位置，点「记抬起」，再弯到舒适按键位置，点「记按下」。保持到数值出现，可逐指重记。遇阻别硬扳。</p>
+<div class="line"><button id="connect">连接 COM9</button><span id="msg" role="status">等待 Type-C 连接</span><button id="stop" disabled>停止并解除使能</button></div>
+<div id="rows"></div>
+<footer><b id="progress"></b><button id="reset">清空本页采样</button><button id="save" disabled>保存五指行程</button></footer>
+<div id="notice" role="alert"></div>
+<small>↑ 按下时读数增大，↓ 按下时读数减小。按两端实际差值保存，不限方向，两个值不能相同。位置和行程均为编码器计数。保存时会更新主控的五路端点和方向。网页不会驱动手指、改编号或写入舵机原点。</small>
+<script src="delivery-demo.js"></script><script>
+'use strict';
+if(new URLSearchParams(location.search).get('from')==='mini')document.querySelector('header a').href='/mini-five.html';
+const $=id=>document.getElementById(id),names=['拇指按压','食指','中指','无名指','小指'],api=window.manualFive;
+let polling=false,pending=null,connected=false,busy=false,ready=false,epoch=0,rows=[],signature='',saving=false;
+const fields=s=>Object.fromEntries([...s.matchAll(/(\w+)=([^\s]+)/g)].map(m=>[m[1],m[2]]));
+async function request(path,data){
+ const r=await fetch('/api/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:AbortSignal.timeout(7000)});
+ const j=await r.json();if(!r.ok||j.ok===false)throw Error(j.error||'连接失败');return j
+}
+async function send(cmd,timeoutMs=2400,quietMs=50){
+ const gen=epoch;
+ if(cmd.startsWith('SETDIR ')||cmd.startsWith('CAL CAPTURE ')||cmd==='CAL SAVE'){if(!saving||!ready)throw Error('保存已停止')}
+ if(!connected||!/^(INFO|SAFE|STATUS_ALL|CAL STATUS|CAL SAVE|SETDIR [0-4] (min|max)|CAL CAPTURE [0-4] \d+ \d+ \d+)$/.test(cmd))throw Error('请重新连接');
+ const {lines}=await request('send',{cmd,timeoutMs,quietMs});
+ if(gen!==epoch)throw Error('已停止');
+ if(!lines?.length||lines.some(l=>l.startsWith('ERR')))throw Error(lines?.find(l=>l.startsWith('ERR'))||'主控未应答');
+ return lines
+}
+const cal=api.controller({send,getState:()=>({connected,mode:'bridge',identity:'COM9:'+epoch,playing:false})});
+function clear(){pending=null;epoch++;cal.reset();signature='';ready=false;rows=[]}
+function travel(s){return Math.abs(s.press-s.release)}
+function valid(s,i){return s?.range&&Number.isInteger(s.release)&&Number.isInteger(s.press)&&s.release!==s.press}
+names.forEach((n,i)=>{
+ const a=document.createElement('article');a.innerHTML='<b>'+n+'<small>ID '+(i+1)+'</small></b><span></span><button></button><button></button><span></span>';
+ ['release','press'].forEach((kind,k)=>a.children[2+k].onclick=()=>run(async()=>{await check();if(!ready)throw Error('请先确认五指在线且已解除使能');$('notice').textContent='请保持手指位置…';await cal.capture(i,kind);$('notice').textContent=names[i]+'已记录'+(kind==='release'?'抬起':'按下')+'位置。'}));
+ $('rows').append(a)
+});
+function paint(){
+ const st=cal.state();let count=0;
+ st.samples.forEach((s,i)=>{
+ const a=$('rows').children[i],r=rows[i],ok=valid(s,i);
+ if(ok)count++;a.classList.toggle('done',!!ok);
+ a.children[1].textContent=r?.online==='1'?'当前 '+r.pos:r?'离线':'未读取';
+ a.children[2].textContent='记抬起 · '+(s?.release??'—');a.children[3].textContent='记按下 · '+(s?.press??'—');
+ a.children[4].textContent=ok?'行程 '+travel(s)+(s.press>s.release?' ↑':' ↓'):s?.release!=null&&s?.press!=null?'两端重合':'待采集';
+ for(const b of a.querySelectorAll('button'))b.disabled=busy||!ready||st.saved
+ });
+ $('progress').textContent=st.saved?'已保存并回读五指行程':count+' / 5 指已就绪';
+ $('save').disabled=busy||!ready||count!==5||st.saved;$('reset').disabled=busy;$('connect').disabled=busy;$('connect').textContent=connected?'重新检查':'连接 COM9';$('stop').disabled=!connected
+}
+async function check(){
+ ready=false;
+ const before=epoch;const st=await request('status');if(before!==epoch)throw Error('已停止');if(!st.connected||st.port!=='COM9')throw Error('COM9 未连接');
+ const info=fields((await send('INFO')).find(l=>l.startsWith('OK INFO '))||'');
+ if(info.fw!=='PIANO_GLOVE_2'||!api.fiveAxis(info))throw Error('请确认连接的是五指主控');
+ const id=[info.ver,info.profile,info.range,info.origin_epoch].join('/');
+ if(signature&&signature!==id)throw Error('设备状态已变化，请重新采集');signature=id;
+ if(['armed','enroll_active','auto_active','sweep'].some(k=>info[k]!=='0')){rows=[];$('msg').textContent='主控正忙，请先停止并解除使能';return}
+ const data=(await send('STATUS_ALL')).filter(l=>l.startsWith('SLOT ')).map(fields);
+ rows=names.map((_,i)=>data.find(r=>+r.slot===i&&+r.id===i+1));
+ if(data.length!==5||rows.some(r=>!r))throw Error('ID 与手指位置不匹配，请核对 1–5');
+ const missing=names.filter((n,i)=>rows[i].online!=='1'||!/^\d+$/.test(rows[i].pos));
+ ready=!missing.length;if(!ready&&cal.state().samples.some(Boolean)){cal.reset();$('notice').textContent='舵机离线，已清空本轮采样，请重新采集。'}
+ $('msg').textContent='COM9 · '+info.profile+' · '+(5-missing.length)+'/5 在线'+(ready?' · 已解除使能':' · 请检查 '+missing.join('、')+' 的连接')
+}
+async function run(fn,poll=false){
+ if(busy){if(!poll&&polling&&!pending){pending=fn;$('notice').textContent='正在读取，请保持手指位置…';paint()}return}busy=true;polling=poll;if(!poll){$('notice').textContent='';paint()}
+ try{await fn()}catch(e){$('notice').textContent=e.message+(saving?'，可能部分写入，请核对后重采。':'');if(!ready||saving||/连接|应答|Failed to fetch|超时|timeout/i.test(e.message)){connected=false;clear()}}
+ finally{busy=false;polling=false;saving=false;paint();const next=pending;pending=null;if(next&&ready)await run(next)}
+}
+$('connect').onclick=()=>run(async()=>{
+ const s=await request('status');if(s.connected&&s.port!=='COM9')throw Error('其他串口正在使用');
+ if(!s.connected){clear();await request('connect',{port:'COM9',baud:115200})}
+ connected=true;await check()
+});
+$('reset').onclick=()=>{clear();$('notice').textContent='已清空网页采样，主控记录保留。';paint()};
+$('stop').onclick=async()=>{clear();paint();try{if(!(await send('SAFE')).some(l=>/^OK SAFE .*armed=0/.test(l)))throw Error('未确认停止');$('msg').textContent='已解除使能，请重新采集'}catch(e){$('msg').textContent='未确认停止，请检查连接';connected=false}paint()};
+$('save').onclick=()=>run(async()=>{
+ if(!confirm('将这五组端点写入主控并覆盖原行程？请保持连接。'))return;
+ await check();if(!ready)throw Error('状态已变化，请重新检查');
+ saving=true;await cal.save();const f=fields((await send('INFO')).find(l=>l.startsWith('OK INFO '))||'');
+ if(f.calibrated!=='1'||f.armed!=='0')throw Error('未确认保存状态');
+ $('notice').textContent='主控已确认保存，保持未使能。'
+});
+paint();setInterval(()=>{if(connected&&!busy&&!document.hidden)run(check,true)},1300);
+</script></html>

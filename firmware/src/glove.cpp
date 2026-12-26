@@ -9,10 +9,8 @@ namespace glove {
 
 namespace {
 
-/* 2026-10-01 用户确认实物映射：ID1 是拇指侧摆，ID2 是拇指按压。
-   五指演奏由上位机映射到 ID2..6；ID1 保持已校准的待机中点。
-   固件的槽位命令仍严格按传入 ID 执行，六轴诊断可独立检查两根拇指轴。 */
-const char *SLOT_NAME[SLOT_COUNT] = {"拇指侧摆", "拇指按压", "食指", "中指", "无名指", "小指"};
+// Five keys only. Slot zero is the pressing thumb.
+const char *SLOT_NAME[SLOT_COUNT] = {"拇指按压", "食指", "中指", "无名指", "小指"};
 
 Slot     g_slot[SLOT_COUNT];
 bool     g_calibrated   = false;
@@ -20,7 +18,7 @@ bool     g_armed        = false;
 bool g_benchActive=false;uint32_t g_benchDeadline=0;
 const char *g_benchFailure="none";
 bool g_mountActive=false;uint32_t g_mountDeadline=0,g_mountPollMs=0,g_mountArrivalDeadline=0;
-uint8_t g_mountReady=0,g_mountNext=0;uint16_t g_mountLo[6]={},g_mountHi[6]={};int16_t g_mountPos[6]={-1,-1,-1,-1,-1,-1};
+uint8_t g_mountReady=0,g_mountNext=0;uint16_t g_mountLo[SLOT_COUNT]={},g_mountHi[SLOT_COUNT]={};int16_t g_mountPos[SLOT_COUNT]={-1,-1,-1,-1,-1};
 const char *g_mountReason="none";
 uint16_t g_speed        = 1200;      // PRESS / RELEASE / DEMO 的默认速度
 uint8_t  g_acc          = 30;
@@ -28,7 +26,7 @@ uint32_t g_lastPollMs   = 0;
 uint32_t g_lastCmdMs    = 0;
 uint8_t  g_pollNext     = 0;
 
-// 后台轮询用的短超时。一次把 6 个离线槽位全读一遍要 6×20 = 120 ms，
+// 后台轮询用的短超时。一次把 5 个离线槽位全读一遍要 5×20 = 100 ms，
 // 会把这期间到达的命令全部推迟 —— 轮转单槽 + 8 ms 把最坏附加延迟压到 8 ms。
 constexpr uint16_t POLL_TIMEOUT_MS = 8;
 
@@ -86,6 +84,20 @@ uint16_t g_rateLost     = 0;    // 超时没到位的半程数
 
 // 单个半程最多等多久。等满 = 舵机/机构跟不上，记为 lost。
 constexpr uint32_t RATE_HALF_TIMEOUT_MS = 800;
+
+// Only the single-finger approach uses this state. Raw RATE test speed and
+// acceleration are held separately until the original measured strokes begin.
+uint8_t g_rateHomeId = 0;
+int g_homeAt=-1,g_homeAfter=-1;
+struct RateLift {
+  int slot = -1;
+  uint16_t raw = 0, speed = 0, hwLo = 0, hwHi = 0;
+  int bestRemaining = 0, waypoint = 0;
+  uint8_t settled = 0,still = 0;
+  uint32_t progressAt = 0;
+  int progressDistance = 0;
+} g_lift;
+constexpr uint8_t LIFT_ACC = 10;
 
 // ---- DEMO ----
 bool     g_demo         = false;
@@ -155,7 +167,7 @@ void sweepTick(uint32_t now) {
   }
   if (n) {
     scs::syncMove(items, n);
-    scs::drain(2);                                      // 6 个舵机都会回执，直接丢掉
+    scs::drain(2);                                      // 5 个舵机都会回执，直接丢掉
   }
 }
 
@@ -164,9 +176,113 @@ void sweepTick(uint32_t now) {
 // 关键点：**每个半程都等舵机真正到位才发下一个**，量的才是真实可达频率。
 // 如果只是按固定周期猛发目标位置，量到的是"命令频率"，
 // 舵机跟不跟得上完全看不出来 —— 那就失去了做这个测试的意义。
+bool liftFeedbackOk(const scs::Feedback &fb) {
+  // readFeedback checks the servo status byte, including hardware faults.
+  const int load=scs::profile().family==scs::Family::SCS?(fb.load & 0x3ff):abs(int(fb.load));
+  return fb.ok && fb.temp<65 && fb.voltage>=40 && fb.voltage<=65 && load<1000;
+}
+
+void failLift(const char *reason) {
+  ++g_rateLost;
+  safe();
+  Serial.printf("RATE_FAILED slot=%d reason=%s valid=0\n",g_lift.slot,reason);
+}
+
+// Single-axis feedback includes the hardware status byte and measured speed.
+// Only actual approach to a new best distance renews the no-progress budget.
+// A read gap or a stalled axis cannot wait indefinitely for a late sample.
+bool rateSoloFeedback(int target,int tol,int &pos,bool &moving) {
+  const int s=g_lift.slot;
+  Slot &sl=g_slot[s];
+  scs::Feedback fb;
+  if(!scs::readFeedback(sl.id,fb)||scs::lastError()||!liftFeedbackOk(fb)) {
+    failLift("feedback_or_health");return false;
+  }
+  pos=fb.pos;moving=fb.moving||fb.speed;
+  const int remaining=abs(target-pos),limit=scs::posTol();
+  // ARM has already settled at the nearest legal point. No 15% expansion
+  // here: use only the normal in-motion feedback tolerance and hard limits.
+  if(pos<g_lift.hwLo || pos>g_lift.hwHi || pos<int(g_rateLo[s])-limit || pos>int(g_rateHi[s])+limit) {
+    failLift("feedback_outside_range");return false;
+  }
+  sl.last=fb.pos;sl.online=true;
+  const uint32_t now=micros();
+  if(now-g_lift.progressAt>=RATE_HALF_TIMEOUT_MS*1000UL){
+    failLift("arrival_timeout");return false;
+  }
+  if(remaining>g_lift.bestRemaining+limit){failLift("moved_away");return false;}
+  if(remaining<g_lift.bestRemaining)g_lift.bestRemaining=remaining;
+  if(g_lift.progressDistance-remaining>=3) {
+    g_lift.progressDistance=remaining;
+    g_lift.progressAt=now;
+  }
+  if(g_rateSent && remaining>tol && !moving && now-g_ratePhaseT0>=50000UL) {
+    if(++g_lift.still>=2){failLift("stationary_away_from_target");return false;}
+  } else g_lift.still=0;
+  return true;
+}
+
+void beginSoloProgress(int target,int pos) {
+  g_lift.progressDistance=g_lift.bestRemaining=abs(target-pos);
+  g_lift.progressAt=micros();
+  g_lift.still=0;
+}
+
+void rateLiftTick() {
+  const int s=g_lift.slot;
+  Slot &sl=g_slot[s];
+  const int rest=g_rateRest[s],spanTolerance=(sl.hi-sl.lo)/10;
+  const int tol=spanTolerance<scs::posTol()?(spanTolerance?spanTolerance:1):scs::posTol();
+  int pos;bool moving;
+  if(!rateSoloFeedback(g_rateSent?g_lift.waypoint:rest,tol,pos,moving))return;
+  const int remaining=abs(rest-pos);
+  if(g_rateSent) {
+    if(abs(pos-g_lift.waypoint)>tol){g_lift.settled=0;return;}
+    if(g_lift.waypoint==rest){
+      if(moving){g_lift.settled=0;return;}
+      if(++g_lift.settled<2)return;
+      if(g_rateHomeId){
+        safe(); // Never launch a press during HOME, even if release fails.
+        uint8_t torque=0xff;
+        if(!scs::readRegs(sl.id,scs::REG_TORQUE_EN,1,&torque)||scs::lastError()||torque!=0){
+          failLift("lift_release_unverified");return;
+        }
+        scs::Feedback after;
+        if(!scs::readFeedback(sl.id,after)||scs::lastError()||!liftFeedbackOk(after)||
+           after.pos<g_lift.hwLo||after.pos>g_lift.hwHi){
+          failLift("lift_release_feedback");return;
+        }
+        g_homeAt=pos;g_homeAfter=after.pos;sl.last=after.pos;g_rateDone=1;
+        Serial.printf("RATE_HOME_DONE id=%u pos=%d torque=off verified=1 after=%d\n",(unsigned)sl.id,pos,g_homeAfter);
+      }else{
+        g_ratePhase=0;g_rateSent=false;
+      }
+      return;
+    }
+  }
+  // Bound each unacknowledged excursion to 1/3 s of travel. Allow the
+  // existing 800 ms for each segment, including transmission and readback.
+  const int step=g_lift.speed/3;
+  const int target=remaining<=step ? rest : pos+(rest>pos?step:-step);
+  if(target<g_rateLo[s]||target>g_rateHi[s]){failLift("lift_goal_outside");return;}
+  g_ratePhaseT0=micros();
+  beginSoloProgress(target,pos);
+  if(!moveRaw(sl.id,target,g_lift.raw,LIFT_ACC)||scs::lastError()){
+    failLift("lift_write");return;
+  }
+  uint8_t regs[8]={};
+  const bool big=scs::profile().family==scs::Family::SCS;
+  if(!scs::readRegs(sl.id,scs::REG_TORQUE_EN,8,regs)||scs::lastError()||regs[0]!=1||
+     servoWord(regs+2,big)!=target||servoWord(regs+6,big)!=g_lift.raw){
+    failLift("lift_readback");return;
+  }
+  g_lift.waypoint=target;g_rateSent=true;
+}
+
 void rateTick() {
   if (!g_rate) return;
   if (!g_armed) { g_rate = false; return; }
+  if(g_ratePhase==2 && g_lift.slot>=0){rateLiftTick();return;}
 
   uint8_t  ids[SLOT_COUNT];
   uint16_t tgt[SLOT_COUNT];
@@ -188,6 +304,7 @@ void rateTick() {
       items[i].acc   = g_rateAcc;
     }
     g_ratePhaseT0 = micros(); // Include command transmission and readback latency.
+    if(g_lift.slot>=0)beginSoloProgress(tgt[0],g_slot[g_lift.slot].last);
     scs::syncMove(items, n);
     scs::drain(1);
     g_rateSent    = true;
@@ -195,15 +312,20 @@ void rateTick() {
   }
 
   uint16_t pos[SLOT_COUNT];
-  scs::syncReadPos(ids, n, pos, scs::positionReadBudget(n));
+  if(g_lift.slot<0)scs::syncReadPos(ids, n, pos, scs::positionReadBudget(n));
 
   bool all = true;
   int i=0;
   for (int slot=0;slot<SLOT_COUNT;++slot) {
     if(!(g_rateMask&(1<<slot)))continue;
-    if(pos[i]==0xFFFF){all=false;++i;continue;}
     const int tolBase=abs((int)g_ratePress[slot]-(int)g_rateRest[slot])/10;
     const int tol=tolBase<scs::posTol()?(tolBase<1?1:tolBase):scs::posTol();
+    if(g_lift.slot>=0){
+      int sample;bool moving;
+      if(!rateSoloFeedback(tgt[i],tol,sample,moving))return;
+      pos[i]=sample;
+    }
+    if(pos[i]==0xFFFF){all=false;++i;continue;}
     // Feedback, not merely command acknowledgement, proves the complete excursion.
     if(pos[i]+scs::posTol()<g_rateLo[slot] || pos[i]>g_rateHi[slot]+scs::posTol()){
       ++g_rateLost;safe();Serial.printf("RATE_FAILED slot=%d reason=feedback_outside_range pos=%u allowed=%u..%u valid=0\n",slot,pos[i],g_rateLo[slot],g_rateHi[slot]);return;
@@ -212,7 +334,7 @@ void rateTick() {
     g_slot[slot].last=pos[i];g_slot[slot].online=true;++i;
   }
   const uint32_t el = micros() - g_ratePhaseT0;
-  if(!all && el<RATE_HALF_TIMEOUT_MS*1000UL)return;
+  if(!all && (g_lift.slot>=0 || el<RATE_HALF_TIMEOUT_MS*1000UL))return;
   if(!all){++g_rateLost;safe();Serial.printf("RATE_FAILED reason=arrival_timeout lost=%u valid=0\n",g_rateLost);return;}
   if(g_ratePhase==2){g_ratePhase=0;g_rateSent=false;return;} // Initial return is not a measured stroke.
   g_rateHalfUs=el;
@@ -355,7 +477,7 @@ void tick() {
     return;
   }
 
-  // 空闲时轮转刷新在线状态：每 300 ms 只读一个槽位，6 个槽位 1.8 s 转一圈。
+  // 空闲时轮转刷新在线状态：每 300 ms 只读一个槽位，5 个槽位 1.5 s 转一圈。
   // 刚处理完命令就让出总线，别和前台抢。
   if (now - g_lastPollMs >= 300 && now - g_lastCmdMs > 300) {
     g_lastPollMs = now;
@@ -395,7 +517,7 @@ uint8_t onlineMask() {
   return m;
 }
 
-bool allOnline() { return onlineMask() == 0x3F; }
+bool allOnline() { return onlineMask() == ALL_MASK; }
 
 bool refresh(int s) {
   Slot &sl = g_slot[s];
@@ -428,7 +550,7 @@ void safe() {
   g_auto = false;
   g_armed = false;
   g_benchActive=false;g_benchDeadline=0;
-  if(g_mountActive){g_mountReason="released";for(uint8_t id=1;id<=6;++id)scs::setTorque(id,false);}
+  if(g_mountActive){g_mountReason="released";for(uint8_t id=1;id<=SLOT_COUNT;++id)scs::setTorque(id,false);}
   g_mountActive=false;g_mountDeadline=0;g_mountArrivalDeadline=0;g_mountReady=0;
   torqueAll(false);
 }
@@ -486,7 +608,7 @@ static bool armFeedbackAllowed(const Slot &sl,int pos,int range){
 static int armCurrentGoal(const Slot &sl,int pos,int hardwareLo,int hardwareHi){
  if(g_librarySoftware){
   const int s=int(sl.id)-1;
-  if(librarytargets::softwareTarget(s,scs::profile().family==scs::Family::SCS,sl.lo,sl.hi,hardwareLo,hardwareHi,s>0&&bool(g_librarySoftwareSelected&(1<<(s-1))),s==0?100:g_librarySoftwareAmplitude)<0)return -1;
+  if(librarytargets::softwareTarget(s,scs::profile().family==scs::Family::SCS,sl.lo,sl.hi,hardwareLo,hardwareHi,bool(g_librarySoftwareSelected&(1u<<s)),g_librarySoftwareAmplitude)<0)return -1;
   return pos; // Enable at the measured pose; first musical goals use one broadcast.
  }
  const int workingLo=int(sl.lo),workingHi=int(sl.hi);
@@ -518,11 +640,12 @@ static bool readArmFeedback(int s,scs::Feedback &fb,const char *stage){
 }
 // Position commands may engage an SCS servo from passive mechanical slack.
 // Wait only for the existing goal: never send a corrective goal during settling.
-static bool checkArmSettled(int s,int goal,int hardwareLo,int hardwareHi,bool wait,const char *readStage,const char *outsideStage,const char *movedStage){
+static bool checkArmSettled(int s,int goal,int hardwareLo,int hardwareHi,bool wait,const char *readStage,const char *outsideStage,const char *movedStage,bool (*guard)(const scs::Feedback &)=nullptr){
  const auto &sl=g_slot[s];const int range=scs::profile().range;const uint32_t started=millis();int consecutive=0;
  do{
   scs::Feedback fb;
   if(!readArmFeedback(s,fb,readStage))return false;
+  if(guard&&!guard(fb))return armFail("lift_settle_health",s);
   if(!armFeedbackAllowed(sl,fb.pos,range)||fb.pos<hardwareLo||fb.pos>hardwareHi)return armFail(outsideStage,s,fb.pos,goal);
   if(g_librarySoftware)return true; // Arrival is advisory; do not wait or send recovery targets.
   const int libraryMargin=armFeedbackMargin(sl);
@@ -541,12 +664,12 @@ static bool checkArmSettled(int s,int goal,int hardwareLo,int hardwareHi,bool wa
   delay(5);
  }while(true);
 }
-static bool prepareArm(uint8_t mask,bool enable){
+static bool prepareArm(uint8_t mask,bool enable,uint16_t liftRaw=0,bool (*guard)(const scs::Feedback &)=nullptr){
  safe();g_armFailure[0]=0;
  const scs::Profile &pf=scs::profile();const bool big=pf.family==scs::Family::SCS;
  if((pf.family!=scs::Family::STS&&!big)||(big&&(!pf.probed||pf.range!=1023)))return armFail("profile");
- if(!mask||(mask&~0x3F))return armFail("mask");
- if(g_librarySoftware)for(int s=0;s<SLOT_COUNT;++s)if(g_slot[s].id!=s+1)return armFail("software_requires_ids_1_to_6",s);
+ if(!mask||(mask&~ALL_MASK))return armFail("mask");
+ if(g_librarySoftware)for(int s=0;s<SLOT_COUNT;++s)if(g_slot[s].id!=s+1)return armFail("software_requires_ids_1_to_5",s);
  if(!g_calibrated||calInvalidSlot()>=0)return armFail("calibration",calInvalidSlot());
  if(!motionCalibrationSupported())return armFail("wrapped_motion");
  uint16_t goals[SLOT_COUNT]={},hardwareLo[SLOT_COUNT]={},hardwareHi[SLOT_COUNT]={},nativeSpeed[SLOT_COUNT]={};
@@ -562,6 +685,7 @@ static bool prepareArm(uint8_t mask,bool enable){
   if(g_librarySoftware&&!big&&!scs::checkedNativePositionSpeed(sl.id,nativeSpeed[s]))return armFail("native_speed_configuration",s);
   if(g_libraryArm){g_libraryHardwareLo[s]=hardwareLo[s];g_libraryHardwareHi[s]=hardwareHi[s];}
   if(!readArmFeedback(s,fb,"feedback_read"))return false;
+  if(guard&&!guard(fb))return armFail("lift_health",s);
   if(!armFeedbackAllowed(sl,fb.pos,pf.range))return armFail("feedback_outside",s,fb.pos);
   if(fb.pos<hardwareLo[s]||fb.pos>hardwareHi[s])return armFail("feedback_hardware_outside",s,fb.pos);
   const int boundedGoal=armCurrentGoal(sl,fb.pos,hardwareLo[s],hardwareHi[s]);
@@ -571,6 +695,7 @@ static bool prepareArm(uint8_t mask,bool enable){
  }
  for(int s=0;s<SLOT_COUNT;++s){if(!(mask&(1<<s)))continue;const Slot &sl=g_slot[s];scs::Feedback fb;
   if(!readArmFeedback(s,fb,"prewrite_feedback"))return false;
+  if(guard&&!guard(fb))return armFail("lift_prewrite_health",s);
   if(!armFeedbackAllowed(sl,fb.pos,pf.range))return armFail("prewrite_outside",s,fb.pos);
   if(fb.pos<hardwareLo[s]||fb.pos>hardwareHi[s])return armFail("prewrite_hardware_outside",s,fb.pos);
   // While torque is off, passive slack can settle after the all-axis snapshot.
@@ -582,18 +707,22 @@ static bool prepareArm(uint8_t mask,bool enable){
   goals[s]=boundedGoal;
   if(g_libraryArm)g_libraryInitial[s]=fb.pos;
   const bool native=g_librarySoftware&&!big;
-  const bool writeOk=scs::moveTo(sl.id,goals[s],native?nativeSpeed[s]:g_speed,native?0:g_acc)&&!scs::lastError();const int writeError=scs::lastError();
+  const bool writeOk=scs::moveTo(sl.id,goals[s],liftRaw?liftRaw:(native?nativeSpeed[s]:g_speed),liftRaw?10:(native?0:g_acc))&&!scs::lastError();const int writeError=scs::lastError();
   // Both SCS and STS position writes have been observed to auto-enable. PREPARE requests off
  // immediately, then proves off/goal/current readback; it is not a never-enabled command.
   if(!enable&&(!scs::setTorque(sl.id,false)||scs::lastError()))return armFail("prepare_off_write",s);
-  uint8_t regs[4];if(!scs::readRegs(sl.id,scs::REG_TORQUE_EN,4,regs)||scs::lastError())return armFail("goal_read",s);
+  uint8_t regs[8];if(!scs::readRegs(sl.id,scs::REG_TORQUE_EN,liftRaw?8:4,regs)||scs::lastError())return armFail("goal_read",s);
   const int goal=big?(regs[2]<<8)|regs[3]:regs[2]|(regs[3]<<8);if(goal!=goals[s])return armFail("goal_mismatch",s,goal,goals[s]);
+  if(liftRaw){
+    const int readSpeed=big?(regs[6]<<8)|regs[7]:regs[6]|(regs[7]<<8);
+    if(readSpeed!=liftRaw)return armFail("lift_speed_mismatch",s,readSpeed,liftRaw);
+  }
   if(!enable?regs[0]!=0:regs[0]>1)return armFail("goal_torque_changed",s,regs[0],!enable?0:1);
   if(!writeOk)return armFail("goal_write_unacknowledged",s,goal,goals[s],writeError);
-  if(!checkArmSettled(s,goals[s],hardwareLo[s],hardwareHi[s],enable,"postwrite_feedback","postwrite_outside","postwrite_moved"))return false;
+  if(!checkArmSettled(s,goals[s],hardwareLo[s],hardwareHi[s],enable,"postwrite_feedback","postwrite_outside","postwrite_moved",guard))return false;
  }
  for(int s=0;s<SLOT_COUNT;++s){if(!(mask&(1<<s)))continue;
-  if(!checkArmSettled(s,goals[s],hardwareLo[s],hardwareHi[s],enable,"current_read","current_outside","current_moved"))return false;
+  if(!checkArmSettled(s,goals[s],hardwareLo[s],hardwareHi[s],enable,"current_read","current_outside","current_moved",guard))return false;
  }
  if(!enable){g_armed=false;return true;}
  for(int s=0;s<SLOT_COUNT;++s){if(!(mask&(1<<s)))continue;
@@ -604,7 +733,7 @@ static bool prepareArm(uint8_t mask,bool enable){
  for(int s=0;s<SLOT_COUNT;++s){if(!(mask&(1<<s)))continue;uint8_t on=0;scs::Feedback fb;
   if(!scs::readRegs(g_slot[s].id,scs::REG_TORQUE_EN,1,&on)||scs::lastError())return armFail("enable_read",s);
   if(on!=1)return armFail("enable_value",s,on,1);
-  if(!checkArmSettled(s,goals[s],hardwareLo[s],hardwareHi[s],true,"enabled_feedback","enabled_outside","enabled_moved"))return false;
+  if(!checkArmSettled(s,goals[s],hardwareLo[s],hardwareHi[s],true,"enabled_feedback","enabled_outside","enabled_moved",guard))return false;
  }
  g_armed=true;return true;
 }
@@ -615,7 +744,7 @@ bool armLibrarySoftwarePose(uint8_t selected,int amplitude){
  if(selected>31||amplitude<1||amplitude>100)return armFail("software_pose_parameters");
  g_libraryArm=true;g_libraryOffhand=false;g_librarySoftware=true;
  g_librarySoftwareSelected=selected;g_librarySoftwareAmplitude=amplitude;
- const bool result=prepareArm(0x3f,true);
+ const bool result=prepareArm(ALL_MASK,true);
  g_libraryArm=false;g_libraryOffhand=false;g_librarySoftware=false;g_librarySoftwareSelected=0;g_librarySoftwareAmplitude=100;
  return result;
 }
@@ -670,7 +799,7 @@ static bool benchValidate(uint8_t id,uint16_t pos,uint16_t speed,uint16_t *rawSp
  g_benchFailure="none";
  const bool big=scs::profile().family==scs::Family::SCS;const int range=big?1023:4095;
  if((!big&&scs::profile().family!=scs::Family::STS)||!scs::profile().probed||scs::profile().range!=range){g_benchFailure="verified_profile_required";return false;}
- if(id<1||id>6||(big?(speed<50||speed>1000):speed>32767)){g_benchFailure="id_or_speed_outside_bounds";return false;}
+ if(id<1||id>SLOT_COUNT||(big?(speed<50||speed>1000):speed>32767)){g_benchFailure="id_or_speed_outside_bounds";return false;}
  if(!g_armed||!g_calibrated||calInvalidSlot()>=0||g_sweep||g_rate||g_auto||g_demo){g_benchFailure="not_armed_or_busy";return false;}
  const int s=slotOfId(id);ArmCheck row;
  if(s<0||!g_slot[s].valid||!motionCalibrationSupported()||!inspectArmSlot(s,row)||!row.registersOk||!row.feedbackOk||!row.limitsOk||row.torque!=1){g_benchFailure="feedback_or_torque_invalid";return false;}
@@ -691,12 +820,12 @@ bool benchMove(uint8_t id,uint16_t pos,uint16_t speed){
  g_benchActualSpeed=actualSpeed;
  return true;
 }
-bool benchGroup(uint8_t mask,const uint16_t positions[6],uint16_t speed){
+bool benchGroup(uint8_t mask,const uint16_t positions[SLOT_COUNT],uint16_t speed){
  g_benchFailure="none";benchTick();
- if(!positions||!mask||(mask&~0x3Fu)||(scs::profile().family==scs::Family::SCS?(speed<50||speed>1000):speed>32767)){g_benchFailure="group_input_outside_bounds";safe();return false;}
- for(int id=1;id<=6;++id)if(positions[id-1]>scs::profile().range){g_benchFailure="group_input_outside_bounds";safe();return false;}
- scs::SyncItem items[6];int n=0;uint16_t minimumActual=65535;
- for(int id=1;id<=6;++id)if(mask&(1u<<(id-1))){uint16_t raw,actualSpeed;if(!benchValidate(id,positions[id-1],speed,&raw,&actualSpeed)){safe();return false;}benchTick();if(!g_armed){g_benchFailure="deadline";return false;}items[n++]={uint8_t(id),positions[id-1],raw,0};if(actualSpeed<minimumActual)minimumActual=actualSpeed;}
+ if(!positions||!mask||(mask&~ALL_MASK)||(scs::profile().family==scs::Family::SCS?(speed<50||speed>1000):speed>32767)){g_benchFailure="group_input_outside_bounds";safe();return false;}
+ for(int id=1;id<=SLOT_COUNT;++id)if(positions[id-1]>scs::profile().range){g_benchFailure="group_input_outside_bounds";safe();return false;}
+ scs::SyncItem items[SLOT_COUNT];int n=0;uint16_t minimumActual=65535;
+ for(int id=1;id<=SLOT_COUNT;++id)if(mask&(1u<<(id-1))){uint16_t raw,actualSpeed;if(!benchValidate(id,positions[id-1],speed,&raw,&actualSpeed)){safe();return false;}benchTick();if(!g_armed){g_benchFailure="deadline";return false;}items[n++]={uint8_t(id),positions[id-1],raw,0};if(actualSpeed<minimumActual)minimumActual=actualSpeed;}
  // All selected devices are verified before the single broadcast. Ordinary syncMove remains capped.
  benchTick();if(!g_armed){g_benchFailure="deadline";return false;}
  g_benchActive=true;g_benchDeadline=millis()+1200;
@@ -714,7 +843,7 @@ uint8_t mountReadyMask(){return g_mountReady;}
 bool benchKeep(){benchTick();if(!g_benchActive||!g_armed)return false;g_benchDeadline=millis()+1200;return true;}
 int mountTarget(){return scs::profile().family==scs::Family::SCS?512:2048;}
 int mountSpeed(){return scs::profile().family==scs::Family::SCS?200:800;}
-int mountPosition(int id){return id>=1&&id<=6?g_mountPos[id-1]:-1;}
+int mountPosition(int id){return id>=1&&id<=SLOT_COUNT?g_mountPos[id-1]:-1;}
 const char *mountReason(){return g_mountReason;}
 static bool mountFail(const char *reason){safe();g_mountReason=reason;return false;}
 static bool mountRead(int axis){
@@ -730,17 +859,17 @@ static bool mountRead(int axis){
 void mountTick(){
  if(!g_mountActive)return;
  if(int32_t(millis()-g_mountDeadline)>=0){mountFail("watchdog");Serial.println("MOUNT_DONE reason=watchdog torque=off_requested armed=0");return;}
- if(g_mountArrivalDeadline&&g_mountReady!=0x3F&&int32_t(millis()-g_mountArrivalDeadline)>=0){mountFail("arrival_timeout");Serial.println("MOUNT_DONE reason=arrival_timeout torque=off_requested armed=0");return;}
+ if(g_mountArrivalDeadline&&g_mountReady!=ALL_MASK&&int32_t(millis()-g_mountArrivalDeadline)>=0){mountFail("arrival_timeout");Serial.println("MOUNT_DONE reason=arrival_timeout torque=off_requested armed=0");return;}
  if(millis()-g_mountPollMs<20)return;
  g_mountPollMs=millis();
  if(!mountRead(g_mountNext)){Serial.println("MOUNT_DONE reason=feedback_or_hardware_failure torque=off_requested armed=0");return;}
- if(g_mountReady==0x3F)g_mountArrivalDeadline=0;
- g_mountNext=(g_mountNext+1)%6;
+ if(g_mountReady==ALL_MASK)g_mountArrivalDeadline=0;
+ g_mountNext=(g_mountNext+1)%SLOT_COUNT;
 }
 bool mountKeep(){mountTick();if(!g_mountActive)return false;g_mountDeadline=millis()+3000;return true;}
 bool mountStop(){
  safe();
- for(uint8_t id=1;id<=6;++id){
+ for(uint8_t id=1;id<=SLOT_COUNT;++id){
   uint8_t off=255;
   if(!scs::setTorque(id,false)||scs::lastError()||!scs::readRegs(id,40,1,&off)||scs::lastError()||off!=0){g_mountReason="release_unverified";return false;}
  }
@@ -749,12 +878,12 @@ bool mountStop(){
 bool mountStart(){
  if(g_mountActive){g_mountReason="already_active";return false;}
  safe();g_mountReason="none";
- for(uint8_t id=1;id<=6;++id)scs::setTorque(id,false);
+ for(uint8_t id=1;id<=SLOT_COUNT;++id)scs::setTorque(id,false);
  const bool big=scs::profile().family==scs::Family::SCS;const int range=big?1023:4095;
  if((!big&&scs::profile().family!=scs::Family::STS)||!scs::profile().probed||scs::profile().range!=range)return mountFail("verified_profile_required");
  uint16_t model=0;
- // Validate all six fixed addresses before any position write. Old travel calibration is irrelevant here.
- for(int axis=0;axis<6;++axis){
+ // Validate all five fixed addresses before any position write. Old travel calibration is irrelevant here.
+ for(int axis=0;axis<SLOT_COUNT;++axis){
   const uint8_t id=axis+1;uint8_t limits[4]={},identity[2]={},off=255;scs::Feedback fb;
   if(!scs::readRegs(id,3,2,identity)||scs::lastError())return mountFail("identity_missing");
   const uint16_t actualModel=(uint16_t(identity[0])<<8)|identity[1];
@@ -770,7 +899,7 @@ bool mountStart(){
  }
  invalidateCalibration(); // Persist before remounting: old limits can never resume on reconnect/reboot.
  g_mountReady=0;g_mountNext=0;g_mountActive=true;g_mountDeadline=millis()+3000;g_mountArrivalDeadline=millis()+4000;g_mountPollMs=millis();
- for(int axis=0;axis<6;++axis){
+ for(int axis=0;axis<SLOT_COUNT;++axis){
   const uint8_t id=axis+1;uint8_t goal[7]={},payload[8];uint16_t raw;if(!scs::checkedBenchSpeed(id,mountSpeed(),raw))return mountFail("speed_config_changed");
   const uint8_t size=benchMotionPayload(big,mountTarget(),raw,big?0:30,payload);
   if(!scs::writeRegs(id,payload[0],payload+1,size-1)||scs::lastError())return mountFail("midpoint_write_failed");
@@ -780,10 +909,14 @@ bool mountStart(){
   if(!mountRead(axis))return false;
   if(int32_t(millis()-g_mountDeadline)>=0)return mountFail("watchdog");
  }
- return true; // UI must wait for all six feedback positions, not merely this acknowledgement.
+ return true; // UI must wait for all five feedback positions, not merely this acknowledgement.
 }
 bool setMap(int s, uint8_t id) {
   if (s < 0 || s >= SLOT_COUNT || id < 1 || id > 253) return false;
+  if (g_slot[s].id != id) {
+    g_calibrated = false;
+    g_slot[s].valid = false;
+  }
   g_slot[s].id     = id;
   g_slot[s].online = false;
   g_slot[s].last   = -1;
@@ -804,6 +937,8 @@ void remapId(uint8_t oldId, uint8_t newId) {
   bool changed = false;
   for (int s = 0; s < SLOT_COUNT; ++s) {
     if (g_slot[s].id == oldId) {
+      g_calibrated = false;
+      g_slot[s].valid = false;
       g_slot[s].id = newId;
       changed      = true;
     }
@@ -845,7 +980,7 @@ void calCapture(int s, uint16_t mn, uint16_t st, uint16_t mx) {
 static bool validCalibration(int s) {
   const Slot &sl = g_slot[s];
   const unsigned range = scs::profile().range;
-  if (!sl.valid || !calcircle::valid(sl.lo,sl.standby,sl.hi,range)) return false;
+  if (sl.id != FIRST_ID + s || !sl.valid || !calcircle::valid(sl.lo,sl.standby,sl.hi,range)) return false;
   for (int i = 0; i < SLOT_COUNT; ++i)
     if (i != s && g_slot[i].id == sl.id) return false;
   return true;
@@ -1048,11 +1183,16 @@ uint32_t sweepElapsedMs()     { return g_sweep ? (millis() - g_swT0) : 0; }
 
 // ---------------------------------------------------------- 速度实测（RATE）
 
-bool rateStart(uint8_t mask, uint16_t speed, uint8_t acc, uint8_t depthPct, uint16_t cycles) {
-  if (!g_calibrated || calInvalidSlot() >= 0 || g_demo || g_auto) return false;
-  if (mask == 0 || cycles == 0) return false;
+static bool startRateMotion(uint8_t mask,uint16_t speed,uint8_t acc,uint8_t depthPct,uint16_t cycles,uint8_t homeId) {
+  if (g_demo || g_auto || g_sweep || g_rate || g_mountActive || g_benchActive) return false;
+  if (mask == 0 || (mask & ~ALL_MASK) || cycles == 0) return false;
   if (depthPct == 0 || depthPct > 100) return false;
-  if (g_sweep || g_rate) return false;
+  const bool single=(mask&(mask-1))==0;
+  g_lift=RateLift{};
+  g_rateHomeId=homeId;g_homeAt=g_homeAfter=-1;
+  g_rateDone=0;g_rateCycles=cycles;g_rateLost=0;
+  g_rateHalfN=0;g_rateHalfUs=g_rateSlowUs=g_rateSumUs=0;
+  if (!g_calibrated || calInvalidSlot() >= 0) {safe();return false;}
 
   for (int s = 0; s < SLOT_COUNT; ++s) {
     if (!(mask & (1 << s))) continue;
@@ -1062,31 +1202,54 @@ bool rateStart(uint8_t mask, uint16_t speed, uint8_t acc, uint8_t depthPct, uint
     const int lo=g_slot[s].lo>row.minimum?g_slot[s].lo:row.minimum;
     const int hi=g_slot[s].hi<row.maximum?g_slot[s].hi:row.maximum;
     const int rest=g_slot[s].standby;
-    if(lo>=hi||rest<lo||rest>hi||row.position<lo||row.position>hi){safe();return false;}
+    if(lo>=hi||rest<lo||rest>hi||row.position<row.minimum||row.position>row.maximum){safe();return false;}
+    if(single){
+      const auto &pf=scs::profile();
+      const bool big=pf.family==scs::Family::SCS;
+      const uint8_t id=g_slot[s].id;
+      if(id!=s+FIRST_ID || !pf.probed || pf.range!=(big?1023:4095) ||
+         !armFeedbackAllowed(g_slot[s],row.position,pf.range) ||
+         !scs::checkedBenchSpeed(id,big?150:600,g_lift.raw,&g_lift.speed) ||
+         !g_lift.raw || !g_lift.speed){safe();return false;}
+      g_lift.slot=s;g_lift.hwLo=row.minimum;g_lift.hwHi=row.maximum;
+    }else if(row.position<lo||row.position>hi){safe();return false;}
     int endpoint=pressEnd(s);if(endpoint<lo)endpoint=lo;if(endpoint>hi)endpoint=hi;
     const int target=rest+(endpoint-rest)*(int)depthPct/100;
-    if(abs(target-rest)<4){safe();return false;}
+    if(!homeId&&abs(target-rest)<4){safe();return false;}
     g_rateLo[s]=lo;g_rateHi[s]=hi;g_rateRest[s]=rest;g_ratePress[s]=target;
   }
-  if (!armAtCurrent(mask)) return false;
+  if(single){
+    if(!prepareArm(mask,true,g_lift.raw,liftFeedbackOk))return false;
+    const int s=g_lift.slot;
+    ArmCheck check;
+    if(!inspectArmSlot(s,check)||check.torque!=1||check.minimum!=g_lift.hwLo||
+       check.maximum!=g_lift.hwHi||check.goal<g_rateLo[s]||check.goal>g_rateHi[s]){
+      safe();return false;
+    }
+    beginSoloProgress(g_rateRest[s],check.position);
+  }else if (!armAtCurrent(mask)) return false;
 
   g_rateMask   = mask;
   g_rateSpeed  = speed;
   g_rateAcc    = acc;
   g_rateDepth  = depthPct;
-  g_rateCycles = cycles;
-  g_rateDone   = 0;
   g_ratePhase  = 2;
   g_rateSent   = false;
-  g_rateHalfUs = 0;
-  g_rateSlowUs = 0;
-  g_rateSumUs  = 0;
-  g_rateHalfN  = 0;
-  g_rateLost   = 0;
   g_rate       = true;
   g_armed      = true;
   return true;
 }
+
+bool rateStart(uint8_t mask,uint16_t speed,uint8_t acc,uint8_t depthPct,uint16_t cycles){
+  return startRateMotion(mask,speed,acc,depthPct,cycles,0);
+}
+bool rateHome(uint8_t id){
+  if(id<FIRST_ID||id>FIRST_ID+SLOT_COUNT-1)return false;
+  return startRateMotion(uint8_t(1u<<(id-FIRST_ID)),0,0,100,1,id);
+}
+uint8_t rateHomeId(){return g_rateHomeId;}
+int rateHomeAt(){return g_homeAt;}
+int rateHomeAfter(){return g_homeAfter;}
 
 void rateStop() {
   if (!g_rate) return;
@@ -1130,6 +1293,42 @@ void setPressProfile(uint16_t speed, uint8_t acc) {
 
 // ---------------- NVS ----------------
 
+// A single verified NVS record prevents a partial five-finger update after power loss.
+// Persist only calibration fields, never feedback, torque or live motion state.
+struct SavedCalibration {
+  uint16_t id[SLOT_COUNT],lo[SLOT_COUNT],standby[SLOT_COUNT],hi[SLOT_COUNT];
+  uint8_t valid[SLOT_COUNT],direction[SLOT_COUNT],calibrated;
+};
+static bool persistCalibration(const Slot *slots,bool calibrated) {
+  SavedCalibration record={},check={};
+  record.calibrated=calibrated;
+  for(int i=0;i<SLOT_COUNT;++i){
+    record.id[i]=slots[i].id;
+    record.lo[i]=slots[i].lo;record.standby[i]=slots[i].standby;record.hi[i]=slots[i].hi;
+    record.valid[i]=slots[i].valid;record.direction[i]=slots[i].dir;
+  }
+  return prefs.putBytes("slots5", &record,sizeof(record))==sizeof(record)
+    && prefs.getBytes("slots5", &check,sizeof(check))==sizeof(check)
+    && memcmp(&record,&check,sizeof(record))==0;
+}
+bool saveManualCalibration(const uint16_t released[SLOT_COUNT],const uint16_t pressed[SLOT_COUNT]) {
+  if(armed()||autoActive()||benchActive()||mountActive()||demoActive()||rateActive()||sweepActive())return false;
+  Slot pending[SLOT_COUNT];
+  for(int s=0;s<SLOT_COUNT;++s){
+    if(g_slot[s].id!=FIRST_ID+s)return false;
+    Slot &sl=pending[s];sl=g_slot[s];
+    sl.dir=pressed[s]>released[s]?DIR_PRESS_MAX:DIR_PRESS_MIN;
+    sl.lo=sl.dir==DIR_PRESS_MAX?released[s]:pressed[s];
+    sl.hi=sl.dir==DIR_PRESS_MAX?pressed[s]:released[s];
+    sl.standby=released[s];
+    if(!calcircle::valid(sl.lo,sl.standby,sl.hi,scs::profile().range))return false;
+    sl.valid=true;
+  }
+  if(!persistCalibration(pending,true)){g_calibrated=false;return false;}
+  for(int s=0;s<SLOT_COUNT;++s)g_slot[s]=pending[s];
+  g_calibrated=true;
+  return true;
+}
 static char g_originFailure[96]="none";
 static uint32_t g_originEpoch=0;
 uint32_t originEpoch(){return g_originEpoch;}
@@ -1139,8 +1338,8 @@ bool calOrigin(){
  const auto &pf=scs::profile();
  auto fail=[](const char*why,int id){snprintf(g_originFailure,sizeof(g_originFailure),"reason=%s id=%d motion=0 recapture_required=1",why,id);safe();return false;};
  if(pf.family!=scs::Family::STS||!pf.probed||pf.range!=4095)return fail("verified_STS_required",0);
- uint16_t offsets[6]={},model=0;
- for(uint8_t id=1;id<=6;++id){
+ uint16_t offsets[SLOT_COUNT]={},model=0;
+ for(uint8_t id=1;id<=SLOT_COUNT;++id){
   uint8_t off=255,identity[2]={},limits[4]={},old[2]={};uint16_t raw;scs::Feedback fb;
   if(!scs::readRegs(id,40,1,&off)||scs::lastError()||off!=0)return fail("torque_off_unverified",id);
   if(!scs::checkedBenchSpeed(id,1000,raw))return fail("phase_mode_resolution_unverified",id);
@@ -1159,7 +1358,7 @@ bool calOrigin(){
  g_originEpoch=epoch;
  invalidateCalibration();
  uint8_t completed=0;
- for(uint8_t id=1;id<=6;++id){
+ for(uint8_t id=1;id<=SLOT_COUNT;++id){
   const uint8_t center=128;uint8_t off=255,after[2]={};scs::Feedback fb;
   const bool ack=scs::writeRegs(id,40,&center,1);
   const int writeError=scs::lastError();
@@ -1182,10 +1381,28 @@ bool calOrigin(){
  strcpy(g_originFailure,"none");return true;
 }
 void load() {
-  prefs.begin("pianoglove", false);
+  // Keep six-axis calibration isolated: its slot 0 was not a piano key.
+  prefs.begin("pg_keys5_v1", false);
   g_originEpoch=prefs.getUInt("origin_epoch",0);
   g_speed      = prefs.getUShort("speed", 1200);
   g_acc        = prefs.getUChar("acc", 30);
+  if(prefs.isKey("slots5")){
+    SavedCalibration record={};
+    g_calibrated=false;
+    if(prefs.getBytesLength("slots5")!=sizeof(record) ||
+       prefs.getBytes("slots5",&record,sizeof(record))!=sizeof(record))return;
+    for(int s=0;s<SLOT_COUNT;++s){
+      if(record.direction[s]>DIR_PRESS_MIN||record.id[s]>=scs::BROADCAST_ID||record.id[s]==0)return;
+    }
+    for(int s=0;s<SLOT_COUNT;++s){
+      auto &sl=g_slot[s];
+      sl.id=record.id[s];sl.lo=record.lo[s];sl.hi=record.hi[s];sl.standby=record.standby[s];
+      sl.valid=record.valid[s]==1;sl.dir=Dir(record.direction[s]);sl.online=false;sl.last=-1;
+    }
+    g_calibrated=record.calibrated==1;
+    return;
+  }
+  // Read the previous five-key record only until the first new save.
   g_calibrated = prefs.getBool("calib", false);
 
   char k[12];
@@ -1239,17 +1456,7 @@ void saveProfile() {
 void save() {
   prefs.putUShort("speed", g_speed);
   prefs.putUChar("acc", g_acc);
-  prefs.putBool("calib", g_calibrated);
-
-  char k[12];
-  for (int s = 0; s < SLOT_COUNT; ++s) {
-    keyOf(k, sizeof(k), s, "id"); prefs.putUChar(k, g_slot[s].id);
-    keyOf(k, sizeof(k), s, "lo"); prefs.putUShort(k, g_slot[s].lo);
-    keyOf(k, sizeof(k), s, "st"); prefs.putUShort(k, g_slot[s].standby);
-    keyOf(k, sizeof(k), s, "hi"); prefs.putUShort(k, g_slot[s].hi);
-    keyOf(k, sizeof(k), s, "vd"); prefs.putBool(k, g_slot[s].valid);
-    keyOf(k, sizeof(k), s, "d");  prefs.putUChar(k, (uint8_t)g_slot[s].dir);
-  }
+  if(!persistCalibration(g_slot,g_calibrated))g_calibrated=false;
 }
 
 }  // namespace glove

@@ -37,15 +37,13 @@
    }
    parameters.append(controls);
   }
-  const pose=$('feedback-panel')?.querySelector('.pose-feedback');
-  if(pose){const detail=document.createElement('details');detail.className='desktop-position-details';const summary=document.createElement('summary');summary.textContent='拇指姿态反馈';detail.append(summary,pose);parameters.append(detail);}
   main.insertBefore(parameters,main.querySelector('footer'));
 
   const handHeading=$('feedback-panel')?.querySelector('h2');if(handHeading)handHeading.textContent='手指训练';
   const fingerCards=$('fingers')?.querySelectorAll('.finger-card')||[];
   fingerCards.forEach((button,index)=>{
    const number=document.createElement('span');number.className='desktop-finger-number';number.setAttribute('aria-hidden','true');number.textContent=String(index+1);button.prepend(number);
-   const meter=button.querySelector('.position-meter'),value=$('meter-value-'+(index+2));
+   const meter=button.querySelector('.position-meter'),value=$('meter-value-'+(index+1));
    if(meter&&value){const reading=document.createElement('span');reading.className='desktop-finger-reading';reading.append('位置 ',value);meter.prepend(reading);}
   });
   const trainHeading=$('train')?.querySelector('h2');if(trainHeading)trainHeading.textContent='连续练习';

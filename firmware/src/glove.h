@@ -1,12 +1,12 @@
-// 手套业务模型：6 个槽位 -> 舵机、校准表、按压/松开、扫频、自检序列
+// 手套业务模型：5 个槽位 -> 舵机、校准表、按压/松开、扫频、自检序列
 #pragma once
 
 #include <Arduino.h>
 #include "scs_bus.h"
+#include "finger_layout.h"
 
 namespace glove {
 
-constexpr int SLOT_COUNT = 6;
 
 enum Dir : uint8_t {
   DIR_PRESS_MAX = 0,   // 往数值大的一端按下去（默认）
@@ -47,9 +47,9 @@ void    safe();
 struct ArmCheck{bool registersOk=false,feedbackOk=false,limitsOk=false;int registerError=0,feedbackError=0,limitError=0,torque=-1,goal=-1,position=-1,minimum=-1,maximum=-1,responseLevel=-1,responseError=0;};
   bool inspectArmSlot(int s,ArmCheck &out);
   const char *armFailure();
-  bool armPrepareCurrent(uint8_t mask=0x3F);
-  bool    armAtCurrent(uint8_t mask = 0x3F);  // Fail closed unless off/goal/current readbacks agree.
-  bool    armLibraryAtCurrent(uint8_t mask = 0x3F, bool offhandTest = false); // Scoped library slack or explicit nonpersistent bench recovery.
+  bool armPrepareCurrent(uint8_t mask=ALL_MASK);
+  bool    armAtCurrent(uint8_t mask = ALL_MASK);  // Fail closed unless off/goal/current readbacks agree.
+  bool    armLibraryAtCurrent(uint8_t mask = ALL_MASK, bool offhandTest = false); // Scoped library slack or explicit nonpersistent bench recovery.
   bool    armLibrarySoftwarePose(uint8_t selected, int amplitude); // Musical pose; calibration drift/arrival are advisory, hardware checks remain.
   int     armLibraryLastPosition(int s);
   int     armLibraryHardwareMinimum(int s);
@@ -66,7 +66,7 @@ bool    releaseSlot(int s, uint16_t speed, uint8_t acc);
 bool    moveRaw(uint8_t id, uint16_t pos, uint16_t speed, uint8_t acc);
 
 bool benchMove(uint8_t id,uint16_t pos,uint16_t speed);
-bool benchGroup(uint8_t mask,const uint16_t positions[6],uint16_t speed);
+bool benchGroup(uint8_t mask,const uint16_t positions[SLOT_COUNT],uint16_t speed);
 bool benchActive();
 const char *benchFailure();
 void benchTick();
@@ -95,6 +95,7 @@ void    calClear();
 void    invalidateCalibration();
 void    calCapture(int s, uint16_t mn, uint16_t st, uint16_t mx);
 bool    calSave();
+bool    saveManualCalibration(const uint16_t released[SLOT_COUNT], const uint16_t pressed[SLOT_COUNT]);
 int     calInvalidSlot();
 bool    motionCalibrationSupported();
 int     calValidCount();
@@ -139,6 +140,10 @@ void    demoStart();
 //
 // hz = 1000 / full_ms。演奏要 6 Hz 就得 hz >= 6。
 bool     rateStart(uint8_t mask, uint16_t speed, uint8_t acc, uint8_t depthPct, uint16_t cycles);
+bool     rateHome(uint8_t id);
+uint8_t  rateHomeId(); // Nonzero also after completion, so pollers can identify the result.
+int      rateHomeAt();
+int      rateHomeAfter();
 void     rateStop();
 bool     rateActive();
 uint16_t rateDone();          // 已完成几次完整行程

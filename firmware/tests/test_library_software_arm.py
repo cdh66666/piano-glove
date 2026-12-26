@@ -32,7 +32,7 @@ void softwareReset(){
 }
 void modeOff(){assert(!g_libraryArm&&!g_libraryOffhand&&!g_librarySoftware);}
 void goalsAtFreshPosition(uint8_t selected,int amplitude){
- for(int s=0;s<6;++s){const auto&slot=g_slot[s];
+ for(int s=0;s<5;++s){const auto&slot=g_slot[s];
   assert(scs::goals[s]==scs::sampleAtGoal[s]&&scs::goals[s]>=hardwareMin&&scs::goals[s]<=hardwareMax);
   if(scs::pf.family==scs::Family::STS)assert(scs::goalSpeeds[s]==0&&scs::goalAcc[s]==0);
   else assert(scs::goalSpeeds[s]==g_speed&&scs::goalAcc[s]==g_acc);
@@ -41,8 +41,8 @@ void goalsAtFreshPosition(uint8_t selected,int amplitude){
  }
 }
 int main(){
- softwareReset();assert(armLibrarySoftwarePose(1,100));assert(g_armed&&scs::writes==6);modeOff();goalsAtFreshPosition(1,100);
- for(int s=0;s<6;++s)assert(scs::goals[s]==700&&armLibraryLastPosition(s)==700);
+ softwareReset();assert(armLibrarySoftwarePose(1,100));assert(g_armed&&scs::writes==5);modeOff();goalsAtFreshPosition(1,100);
+ for(int s=0;s<5;++s)assert(scs::goals[s]==700&&armLibraryLastPosition(s)==700);
  assert(fakeMs<100); // No 300ms arrival loop and no current-to-edge recovery pose.
  softwareReset();movingSamples=true;scs::edgePosition=-1;assert(armLibrarySoftwarePose(21,20));modeOff();goalsAtFreshPosition(21,20);
  assert(fakeMs<100); // Fresh readable moving samples are not an arrival wait.
@@ -50,9 +50,9 @@ int main(){
   softwareReset();scs::pf.family=family;scs::pf.range=family==scs::Family::SCS?1023:4095;
   assert(armLibrarySoftwarePose(selected,amplitude));modeOff();goalsAtFreshPosition(selected,amplitude);
  }
- softwareReset();scs::edgePosition=700;assert(!armAtCurrent(63));off();assert(scs::writes==0);modeOff();
- softwareReset();scs::edgePosition=700;assert(!armPrepareCurrent(63));off();assert(scs::writes==0);modeOff();
- softwareReset();scs::edgePosition=700;assert(!armLibraryAtCurrent(63,false));off();assert(scs::writes==0);modeOff();
+ softwareReset();scs::edgePosition=700;assert(!armAtCurrent(31));off();assert(scs::writes==0);modeOff();
+ softwareReset();scs::edgePosition=700;assert(!armPrepareCurrent(31));off();assert(scs::writes==0);modeOff();
+ softwareReset();scs::edgePosition=700;assert(!armLibraryAtCurrent(31,false));off();assert(scs::writes==0);modeOff();
  softwareReset();scs::edgePosition=1004;assert(!armLibrarySoftwarePose(1,100));off();modeOff();assert(scs::writes==0&&strstr(armFailure(),"hardware_outside"));
  softwareReset();scs::edgePosition=19;assert(!armLibrarySoftwarePose(1,100));off();modeOff();assert(scs::writes==0);
  softwareReset();scs::edgePosition=-1;scs::prewriteHardwareOutside=true;assert(!armLibrarySoftwarePose(1,100));off();modeOff();assert(scs::writes==0);
@@ -80,7 +80,7 @@ int main(){
  assert(!armLibrarySoftwarePose(31,100));off();modeOff();assert(scs::writes==0&&strstr(armFailure(),"target_intersection_empty"));
  // Software mode is reset: the next normal ARM retains its strict behavior.
  scs::edgePosition=700;for(auto&slot:g_slot){slot.lo=400;slot.hi=500;slot.standby=450;}
- assert(!armAtCurrent(63));off();modeOff();
+ assert(!armAtCurrent(31));off();modeOff();
  puts("PASS real software arm: direct musical pose, calibration/arrival advisory, moving frames, SCS/STS targets, unchanged strict ARM/PREPARE, hardware/health/readback failures and scoped reset");
 }
 '''

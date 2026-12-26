@@ -8,7 +8,7 @@
     python bench.py COM3            # 指定端口
 
 为什么必须测：
-    一次触键 = 按下 + 抬起两条命令。6 根手指跑 6 Hz 就是 6 × 6 × 2 = 72 条/秒。
+    一次触键 = 按下 + 抬起两条命令。5 根手指跑 6 Hz 就是 5 × 6 × 2 = 60 条/秒。
     2026-09-18 在 COM3 上实测的结果见文件末尾的 EXPECTED。
 """
 import sys
@@ -23,7 +23,7 @@ except ImportError:
     sys.exit(1)
 
 BAUD = 115200
-NEED = 72          # 6 指 × 6 Hz × (按下 + 抬起)
+NEED = 60          # 5 指 × 6 Hz × (按下 + 抬起)
 
 
 def find_glove():
@@ -123,7 +123,7 @@ def main():
             print(f"  → 固件受理速率 ≈ {rate:.1f} 条/秒")
 
             print(f"\n== 结论 ==")
-            print(f"  需求：{NEED} 条/秒（6 指 × 6 Hz × 按下+抬起）")
+            print(f"  需求：{NEED} 条/秒（5 指 × 6 Hz × 按下+抬起）")
             if rate >= NEED:
                 print(f"  ✔ 够用，上位机逐条发命令这条路可以走")
             else:

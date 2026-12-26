@@ -15,7 +15,7 @@ PIANO_GLOVE 固件调试工具（微雪 Servo Driver with ESP32 主控板）
   SCAN                                 扫描总线上的舵机 ID
   PING <id>                            单个探测
   AUTO                                 自动识别型号/档位 (自带诊断建议)
-  STATUS <id> / STATUS_ALL             状态; STATUS_ALL 列出 6 个槽位
+  STATUS <id> / STATUS_ALL             状态; STATUS_ALL 列出 5 个槽位
   MAP <slot> <id>                      槽位 -> 舵机 ID
   SETDIR <slot> max|min                该槽"按下"对应位置大端还是小端
   SETID <old> <new> CONFIRM            改舵机 ID (要一次只接一个舵机!)
@@ -23,15 +23,14 @@ PIANO_GLOVE 固件调试工具（微雪 Servo Driver with ESP32 主控板）
   CAL CLEAR                            清空校准数据
   CAL CAPTURE <slot> <MIN> <STANDBY> <MAX>   手动写入校准值(会先读一次舵机验证)
   CAL AUTO START|STATUS|FINISH|CANCEL  自动采样: 你活动手指, 固件记录 min/max
-  CAL SAVE                             保存(需要 6 个槽位都有效)
+  CAL SAVE                             保存(需要 5 个槽位都有效)
   TORQUE <slot|id> 0|1                 扭矩开关
   ARM / DISARM / SAFE / STANDBY CONFIRM 使能/失能/急停/待机
   PRESS <slot> / RELEASE <slot>        按下/松开某个手指(需先 ARM)
   MOVE <id> <position> <speed> <acc> ARM
   DEMO                                 播放内置曲目(需先 ARM 且校准完成)
 
-槽位(默认): 0=拇指侧向(id1) 1=拇指按键(id2) 2=食指(id3) 3=中指(id4)
-            4=无名指(id5) 5=小指(id6)
+槽位(默认): 0=拇指下压(id1) 1=食指(id2) 2=中指(id3) 3=无名指(id4) 4=小指(id5)
 
 用法示例:
   python glove_fw.py info
@@ -39,7 +38,7 @@ PIANO_GLOVE 固件调试工具（微雪 Servo Driver with ESP32 主控板）
   python glove_fw.py cal status
   python glove_fw.py cal wizard 20         # 一键校准向导(20 秒活动时间)
   python glove_fw.py cal auto status       # 实时看采样
-  python glove_fw.py assign                # 引导逐个把舵机 ID 改成 1~6
+  python glove_fw.py assign                # 引导逐个把舵机 ID 改成 1~5
   python glove_fw.py raw "CAL STATUS"      # 发任意命令
   python glove_fw.py monitor               # 轮询状态, 实时看反馈
 """
@@ -113,8 +112,8 @@ def autodetect_port(baud=DEFAULT_BAUD, rounds=3):
         "  · 也可以 --port COMx 手动指定，或跑 probe_ports.py 看哪个端口有反应"
     )
 
-SLOT_NAMES = ["拇指侧向", "拇指按键", "食指", "中指", "无名指", "小指"]
-SLOT_IDS = [1, 2, 3, 4, 5, 6]
+SLOT_NAMES = ["拇指下压", "食指", "中指", "无名指", "小指"]
+SLOT_IDS = [1, 2, 3, 4, 5]
 
 
 def _kv(line):
@@ -315,7 +314,7 @@ class PianoGlove:
 # ======================= 命令行 =======================
 def _print_slots(slots):
     print("槽位  手指       舵机ID  在线  最小  中位  最大  有效  按压方向")
-    for s in range(6):
+    for s in range(len(SLOT_IDS)):
         d = slots.get(s)
         if not d:
             print("  %-4d %-10s  --" % (s, SLOT_NAMES[s]))
@@ -351,10 +350,14 @@ def cmd_wizard(g, seconds):
     print("  扫描到舵机: %s" % (ids if ids else "无 ← 先解决接线/供电/ID 问题再来校准"))
     slots = g.status_all()
     _print_slots(slots)
-    offline = [s for s in range(6) if str(slots.get(s, {}).get("online", "0")) != "1"]
+    offline = [s for s in range(len(SLOT_IDS)) if str(slots.get(s, {}).get("online", "0")) != "1"]
+    if sorted(ids) != SLOT_IDS or set(slots) != set(range(len(SLOT_IDS))) or any(
+            str(slots.get(i, {}).get("id", "")) != str(sid) for i, sid in enumerate(SLOT_IDS)):
+        print("舵机 ID 或槽位映射不匹配，请先按 ID 1~5 重新编号")
+        return
     if offline:
         print("\n⚠ 槽位 %s 的舵机不在线, 固件会拒绝校准。" % offline)
-        print("  建议先运行:  python glove_fw.py assign   (逐个把舵机 ID 设成 1~6)")
+        print("  建议先运行:  python glove_fw.py assign   (逐个把舵机 ID 设成 1~5)")
         if input("仍要继续? [y/N] ").strip().lower() != "y":
             return
 
@@ -362,7 +365,6 @@ def cmd_wizard(g, seconds):
     print("[2/4] 开始自动采样: %s" % " ".join(g.cal_auto("START")))
     print("[3/4] 请在 %d 秒内反复做这些动作:" % seconds)
     print("      · 拇指: 直直往下按到底 ↔ 完全松开")
-    print("      · 拇指: 向侧方压到底  ↔ 完全松开")
     print("      · 其余四指: 伸直 ↔ 用力握到底")
     t0 = time.time()
     while time.time() - t0 < seconds:
@@ -380,7 +382,7 @@ def cmd_wizard(g, seconds):
 
 
 def cmd_assign(g):
-    """引导逐个把舵机 ID 设成 1~6 (总线 ID 冲突时的修复流程)"""
+    """引导逐个把舵机 ID 设成 1~5 (总线 ID 冲突时的修复流程)"""
     print("这个方法可以修好「多个舵机 ID 撞车 / 扫不到」的问题。")
     print("做法: 每次只把 1 个舵机接到板子上, 单独改它的 ID, 改完贴上标签再换下一个。\n")
     info = g.info()
@@ -390,13 +392,19 @@ def cmd_assign(g):
         input(">> 现在只接【第 %d 个】舵机(要设成 ID %d), 接好后按回车..." % (i, sid))
         ids = g.scan(wait=12)
         print("   扫描到: %s" % (ids if ids else "无"))
-        cur = ids[0] if ids else 1
+        if len(ids) != 1:
+            print("必须只检测到一台舵机，请确认接线后重试")
+            return
+        cur = ids[0]
         if cur == sid:
             print("   已经是 ID %d, 跳过改号" % sid)
         else:
             print("   把 ID %d 改成 %d: %s" % (cur, sid, g.setid(cur, sid)))
-        print("   复核: %s" % ("PING OK" if g.ping(sid) else "还是没反应, 检查接线/供电"))
-    print("\n全部设完, 把 6 个舵机按顺序串回总线, 再跑:  python glove_fw.py auto")
+        if not g.ping(sid):
+            print("复核失败，检查接线与供电后重试")
+            return
+        print("   复核: PING OK")
+    print("\n全部设完, 把 5 个舵机按顺序串回总线, 再跑:  python glove_fw.py auto")
 
 
 def cmd_monitor(g, interval):
@@ -407,7 +415,7 @@ def cmd_monitor(g, interval):
             line = "  ".join("%s:%s/%.0f%%" % (
                 SLOT_NAMES[k][:3], v.get("last"),
                 (int(v.get("max", 0)) / max(1, int(g.info().get("range") or 4095)) * 100)
-            ) for k, v in sorted(snap.items())) if snap else ""
+            ) for k, v in sorted(snap.items()) if k in range(len(SLOT_NAMES))) if snap else ""
             print("\r" + line[:150], end="")
             time.sleep(interval)
     except KeyboardInterrupt:
@@ -424,7 +432,7 @@ def main():
     sub.add_parser("scan", help="扫描舵机 ID")
     sub.add_parser("auto", help="固件自动识别(含诊断建议)")
     sub.add_parser("status", help="STATUS_ALL 槽位表")
-    sub.add_parser("assign", help="引导逐个设置舵机 ID 1~6")
+    sub.add_parser("assign", help="引导逐个设置舵机 ID 1~5")
 
     p = sub.add_parser("profile", help="设置舵机档位")
     p.add_argument("name", choices=["SC09", "STS3032"])
@@ -437,11 +445,11 @@ def main():
     p.add_argument("on", type=int, choices=[0, 1])
 
     p = sub.add_parser("setdir", help="设置某槽按压方向")
-    p.add_argument("slot", type=int)
+    p.add_argument("slot", type=int, choices=range(len(SLOT_IDS)))
     p.add_argument("direction", choices=["max", "min"])
 
     p = sub.add_parser("map", help="槽位->舵机ID")
-    p.add_argument("slot", type=int)
+    p.add_argument("slot", type=int, choices=range(len(SLOT_IDS)))
     p.add_argument("sid", type=int)
 
     p = sub.add_parser("setid", help="改舵机 ID")
@@ -460,9 +468,9 @@ def main():
     sub.add_parser("enroll-status", help="查看 ENROLL 状态")
 
     p = sub.add_parser("press", help="按下某手指")
-    p.add_argument("slot", type=int)
+    p.add_argument("slot", type=int, choices=range(len(SLOT_IDS)))
     p = sub.add_parser("release", help="松开某手指")
-    p.add_argument("slot", type=int)
+    p.add_argument("slot", type=int, choices=range(len(SLOT_IDS)))
 
     p = sub.add_parser("move", help="直接写位置")
     p.add_argument("sid", type=int)
@@ -482,6 +490,10 @@ def main():
         return
 
     with PianoGlove(args.port, args.baud) as g:
+        if args.cmd not in ("info", "scan", "ping", "status", "safe", "disarm", "enroll-status") and not (args.cmd == "torque" and args.on == 0):
+            info = g.info()
+            if info.get("axes") != "5" or info.get("first_id") != "1":
+                raise SystemExit("需要识别五轴固件（axes=5 first_id=1），未发送操作命令。")
         if args.cmd == "info":
             cmd_info(g)
         elif args.cmd == "scan":

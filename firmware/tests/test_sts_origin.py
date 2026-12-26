@@ -5,11 +5,13 @@ prefix=r'''
 #include "../src/profile_limits.h"
 #include <assert.h>
 #include <stdint.h>
+#include "../src/finger_layout.h"
+using glove::SLOT_COUNT;using glove::ALL_MASK;
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <string>
-bool invalid=false,persistFail=false,neverCenters=false;int pendingFrames=0;int writes=0,failed=-1,narrow=-1,mixed=-1,readbackFailed=-1,deviceErrorId=-1;int error=0;uint8_t doneMask=0;int positions[6];
+bool invalid=false,persistFail=false,neverCenters=false;int pendingFrames=0;int writes=0,failed=-1,narrow=-1,mixed=-1,readbackFailed=-1,deviceErrorId=-1;int error=0;uint8_t doneMask=0;int positions[5];
 uint32_t now=0;uint32_t millis(){return now;}void delay(uint32_t n){now+=n;}void safe(){}void invalidateCalibration(){invalid=true;}
 struct Prefs{size_t putBytes(const char*,const void*,size_t n){assert(writes==0);return persistFail?0:n;}size_t putUInt(const char*,uint32_t){return 4;}void putUShort(const char*,uint16_t){}void putUChar(const char*k,uint8_t v){if(!strcmp(k,"origin_mask"))doneMask=v;}}prefs;
 struct Logger{void printf(const char*,...){}}Serial;
@@ -22,16 +24,16 @@ bool writeRegs(uint8_t id,uint8_t a,const uint8_t*d,uint8_t n){assert(invalid&&a
 '''
 tests=r'''
 void reset(){now=0;neverCenters=false;pendingFrames=0;invalid=persistFail=false;writes=0;failed=narrow=mixed=readbackFailed=deviceErrorId=-1;error=0;doneMask=0;scs::pf={};for(int &p:positions)p=100;}
-int main(){reset();assert(calOrigin()&&invalid&&writes==6&&doneMask==63);for(int p:positions)assert(p==2048);
-reset();narrow=6;assert(!calOrigin()&&!invalid&&writes==0&&strstr(originFailure(),"full_hardware_limits_required"));
-reset();mixed=6;assert(!calOrigin()&&!invalid&&writes==0);
+int main(){reset();assert(calOrigin()&&invalid&&writes==5&&doneMask==31);for(int p:positions)assert(p==2048);
+reset();narrow=5;assert(!calOrigin()&&!invalid&&writes==0&&strstr(originFailure(),"full_hardware_limits_required"));
+reset();mixed=5;assert(!calOrigin()&&!invalid&&writes==0);
 reset();persistFail=true;assert(!calOrigin()&&!invalid&&writes==0&&strstr(originFailure(),"persist_failed"));
-reset();failed=1;assert(calOrigin()&&invalid&&writes==6&&doneMask==63);
+reset();failed=1;assert(calOrigin()&&invalid&&writes==5&&doneMask==31);
 reset();readbackFailed=3;assert(!calOrigin()&&invalid&&writes==3&&doneMask==3&&strstr(originFailure(),"id=3")&&now==200);
 reset();deviceErrorId=1;assert(!calOrigin()&&writes==1&&invalid&&strstr(originFailure(),"origin_device_error"));
-reset();pendingFrames=3;assert(calOrigin()&&writes==6&&now==15);
+reset();pendingFrames=3;assert(calOrigin()&&writes==5&&now==15);
 reset();neverCenters=true;assert(!calOrigin()&&writes==1&&now==200&&invalid);
 reset();scs::pf.family=scs::Family::SCS;assert(!calOrigin()&&writes==0&&!invalid);
-puts("STS ORIGIN actual PASS: full6preflight, persistbackup before invalidation/write, onlytorque128 noMOVE, sixreadbacks, narrow/mixed/persist/partialfailure safe");}
+puts("STS ORIGIN actual PASS: full5preflight, persistbackup before invalidation/write, onlytorque128 noMOVE, fivereadbacks, narrow/mixed/persist/partialfailure safe");}
 '''
 (r/'sts_origin_generated.cpp').write_text(prefix+body+tests,encoding='utf-8')

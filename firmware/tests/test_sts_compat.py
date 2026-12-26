@@ -23,10 +23,14 @@ int main(){uint16_t raw;
 reset();assert(scs::checkedBenchSpeed(1,8000,raw)&&raw==8000);assert(scs::configReads==1);scs::phase=12;assert(scs::checkedBenchSpeed(1,0,raw)&&raw==0);assert(scs::checkedBenchSpeed(1,8001,raw)&&raw==8001);assert(scs::checkedBenchSpeed(1,32767,raw)&&raw==32767);assert(!scs::checkedBenchSpeed(1,32768,raw));scs::phase=0;assert(scs::checkedBenchSpeed(1,1000,raw)&&raw==20);assert(scs::checkedBenchSpeed(1,999,raw)&&raw==19);assert(!scs::checkedBenchSpeed(1,49,raw));assert(!scs::checkedBenchSpeed(1,0,raw));assert(scs::checkedBenchSpeed(1,8001,raw)&&raw==160);scs::mode=1;assert(!scs::checkedBenchSpeed(1,1000,raw));scs::mode=0;scs::resolution=2;assert(!scs::checkedBenchSpeed(1,1000,raw));scs::resolution=1;scs::endian=1;assert(!scs::checkedBenchSpeed(1,1000,raw));
 reset();scs::configFail=true;assert(!scs::checkedBenchSpeed(1,1000,raw));reset();scs::deviceError=8;assert(!scs::checkedBenchSpeed(1,1000,raw));
 reset();assert(benchMove(1,2000,1000)&&benchActualSpeed()==1000);const uint8_t expected[]={41,0,208,7,0,0,232,3};assert(!memcmp(scs::saved[1],expected,8));
-reset();scs::phase=0;uint16_t targets[]={200,210,220,230,240,250};assert(benchGroup(63,targets,999)&&benchActualSpeed()==950);assert(scs::syncCalls==1&&scs::writes==0&&scs::configReads==6);for(int id=1;id<=6;id++){assert(scs::saved[id][0]==41&&scs::saved[id][1]==0&&scs::saved[id][6]==19&&scs::saved[id][7]==0);}
-reset();scs::mode=1;assert(!benchGroup(63,targets,1000)&&scs::syncCalls==0&&!g_armed);
-reset();targets[5]=3001;assert(!benchGroup(63,targets,1000)&&scs::syncCalls==0);targets[5]=250;
-reset();scs::badRead=true;assert(!benchGroup(63,targets,8000)&&!g_armed&&!g_benchActive);
+reset();scs::phase=0;uint16_t targets[SLOT_COUNT]={200,210,220,230,240};
+assert(benchGroup(ALL_MASK,targets,999)&&benchActualSpeed()==950);
+assert(scs::syncCalls==1&&scs::writes==0&&scs::configReads==SLOT_COUNT);
+for(int id=1;id<=SLOT_COUNT;id++){assert(scs::saved[id][0]==41&&scs::saved[id][1]==0&&scs::saved[id][6]==19&&scs::saved[id][7]==0);}
+reset();assert(!benchGroup(63,targets,999)&&scs::syncCalls==0&&!g_armed); // legacy six-axis mask
+reset();scs::mode=1;assert(!benchGroup(ALL_MASK,targets,1000)&&scs::syncCalls==0&&!g_armed);
+reset();targets[SLOT_COUNT-1]=3001;assert(!benchGroup(ALL_MASK,targets,1000)&&scs::syncCalls==0);targets[SLOT_COUNT-1]=240;
+reset();scs::badRead=true;assert(!benchGroup(ALL_MASK,targets,8000)&&!g_armed&&!g_benchActive);
 reset();assert(benchMove(1,200,200));now=1199;assert(benchKeep()&&g_benchDeadline==2399);now=2400;assert(!benchKeep()&&!g_armed&&!g_benchActive);now=0;assert(!benchKeep());
 puts("STS actual config+BENCH PASS: normalizedphase units, range4095 LE acc/goal/speed, oncegroup, badmode/resolution/endian/readback fail, KEEP cannot revive expired");}
 '''

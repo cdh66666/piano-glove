@@ -27,6 +27,7 @@
 #include "library_storage.h"
 #include "library_portal_dns.h"
 namespace library {
+static_assert(glove::SLOT_COUNT == 5, "One servo per PGL finger is required");
 static WebServer web(80);
 static WiFiUDP portalDns;
 static bool portalDnsReady=false,portalDhcpReady=false;
@@ -39,7 +40,7 @@ static bool ready=false,ap=false;
 static bool exclusiveBusy=false;
 static bool offhandTestMode=false;
 static uint8_t recoveryMask=0;
-static uint16_t hardwareMinimum[6]={},hardwareMaximum[6]={};
+static uint16_t hardwareMinimum[glove::SLOT_COUNT]={},hardwareMaximum[glove::SLOT_COUNT]={};
 void setExclusiveBusy(bool value){exclusiveBusy=value;}
 struct Metadata {bool valid=false;uint32_t bytes=0,stored=0,notes=0,duration=0;char title[97]={};};
 static Metadata meta[101];
@@ -54,29 +55,29 @@ static uint32_t expectedBytes=0,received=0,uploadLast=0,started=0,keepAt=0,previ
 static uint16_t tempo=100;
 static uint8_t amp=100,mask=0,hold=100;
 static uint8_t requestedHold=100;
-static uint32_t endTimes[5]={};
+static uint32_t endTimes[glove::SLOT_COUNT]={};
 static bool running=false,training=false,nextReady=false;
 static bool patternRunning=false;
 static uint8_t patternChangedMask=0;
 static librarypattern::Sequence patternSequence;
 static libraryclock::WallClock scoreClock;
 static bool boundaryPending=false,boundaryReleaseStarted=false;
-static uint32_t boundaryAt=0,lastScoreBoundary=0,candidateEnds[5]={};
+static uint32_t boundaryAt=0,lastScoreBoundary=0,candidateEnds[glove::SLOT_COUNT]={};
 static uint8_t candidateMask=0,boundaryRepeatMask=0,boundaryReleaseMask=0;
 static uint8_t repeatLiftMask=0,candidateLiftMask=0;
 static uint32_t playedEventCount=0,candidateEventCount=0;
 static bool initializing=false;
 static uint32_t feedbackAt=0,poseAt=0;
-static uint32_t positionsAt=0,positionSampleMs[6]={},healthSampleMs[6]={};
+static uint32_t positionsAt=0,positionSampleMs[glove::SLOT_COUNT]={},healthSampleMs[glove::SLOT_COUNT]={};
 static uint8_t movingMask=0,healthValidMask=0,positionValidMask=0;
-static uint32_t axisPoseAt[6]={};
+static uint32_t axisPoseAt[glove::SLOT_COUNT]={};
 static uint8_t feedbackSlot=0;
-static int16_t actual[6]={},poseFrom[6]={};
-static uint16_t poseTargets[6]={},originalLimit[6]={},appliedLimit[6]={};
-static int16_t actualSpeed[6]={};
-static uint8_t actualMoving[6]={};
-static uint8_t positionsReady=0,limitsSaved=0,volts[6]={},temps[6]={};
-static int16_t currentRaw[6]={};
+static int16_t actual[glove::SLOT_COUNT]={},poseFrom[glove::SLOT_COUNT]={};
+static uint16_t poseTargets[glove::SLOT_COUNT]={},originalLimit[glove::SLOT_COUNT]={},appliedLimit[glove::SLOT_COUNT]={};
+static int16_t actualSpeed[glove::SLOT_COUNT]={};
+static uint8_t actualMoving[glove::SLOT_COUNT]={};
+static uint8_t positionsReady=0,limitsSaved=0,volts[glove::SLOT_COUNT]={},temps[glove::SLOT_COUNT]={};
+static int16_t currentRaw[glove::SLOT_COUNT]={};
 static bool resistanceSupported=false;
 static uint8_t enabledMask=0;
 static pgl::Event nextEvent;
@@ -209,53 +210,53 @@ static void refreshIdlePositions(){
  if(running)return;
  positionValidMask=0;
  if(exclusiveBusy||glove::autoActive()||glove::mountActive()||glove::benchActive()||glove::rateActive()||glove::sweepActive())return;
- uint8_t ids[6];for(int s=0;s<6;++s){ids[s]=glove::slot(s).id;if(!ids[s]||ids[s]>=scs::BROADCAST_ID)return;for(int before=0;before<s;++before)if(ids[before]==ids[s])return;}
- uint16_t positions[6];const uint32_t sampled=millis();
- if(scs::syncReadPos(ids,6,positions,scs::positionReadBudget(6),actualSpeed,actualMoving)!=6||scs::lastError())return;
- for(int s=0;s<6;++s)if(positions[s]>scs::profile().range)return;
- for(int s=0;s<6;++s){actual[s]=positions[s];glove::slot(s).last=positions[s];positionSampleMs[s]=sampled;}
- positionValidMask=0x3f;
+ uint8_t ids[glove::SLOT_COUNT];for(int s=0;s<glove::SLOT_COUNT;++s){ids[s]=glove::slot(s).id;if(ids[s]!=glove::FIRST_ID+s)return;}
+ uint16_t positions[glove::SLOT_COUNT];const uint32_t sampled=millis();
+ if(scs::syncReadPos(ids,glove::SLOT_COUNT,positions,scs::positionReadBudget(glove::SLOT_COUNT),actualSpeed,actualMoving)!=glove::SLOT_COUNT||scs::lastError())return;
+ for(int s=0;s<glove::SLOT_COUNT;++s)if(positions[s]>scs::profile().range)return;
+ for(int s=0;s<glove::SLOT_COUNT;++s){actual[s]=positions[s];glove::slot(s).last=positions[s];positionSampleMs[s]=sampled;}
+ positionValidMask=glove::ALL_MASK;
 }
 static bool calibrationValid(int s){const auto&sl=glove::slot(s);return sl.valid&&sl.lo<sl.hi&&sl.hi<=scs::profile().range;}
 static bool patternPreparationReady(){
- if(positionValidMask!=0x3f)return false;
- for(int s=0;s<6;++s)if(!librarypattern::nativeMotionEnded(positionSampleMs[s],axisPoseAt[s],actualSpeed[s],actualMoving[s]))return false;
+ if(positionValidMask!=glove::ALL_MASK)return false;
+ for(int s=0;s<glove::SLOT_COUNT;++s)if(!librarypattern::nativeMotionEnded(positionSampleMs[s],axisPoseAt[s],actualSpeed[s],actualMoving[s]))return false;
  return true;
 }
 static bool patternPhaseReady(){
- for(int s=0;s<6;++s)if(patternChangedMask&(1<<s)){
+ for(int s=0;s<glove::SLOT_COUNT;++s)if(patternChangedMask&(1<<s)){
   if(!(positionValidMask&(1<<s))||!librarypattern::nativeMotionEnded(positionSampleMs[s],axisPoseAt[s],actualSpeed[s],actualMoving[s]))return false;
  }
  return true;
 }
 static String state(){
  refreshIdlePositions();const uint32_t now=millis();String json="{\"score_clock\":\"continuous-v1\",\"calibration_advisory\":true,\"active\":"+String(running?"true":"false")+",\"initializing\":"+String(initializing?"true":"false")+",\"mode\":\""+String(patternRunning?"pattern":training?"train":"score")+"\",\"slot\":"+String(currentSlot)+",\"elapsed_ms\":"+String(elapsed())+",\"duration_ms\":"+String(duration)+",\"tempo\":"+String(tempo)+",\"mask\":"+String(mask)+",\"hold\":"+String(hold)+",\"hold_variable\":"+String(resistanceSupported?"true":"false")+",\"owner\":\""+owner+"\",\"error\":\""+escape(failure)+"\",\"device_ms\":"+String(now)+",\"moving_mask\":"+String(movingMask)+",\"pattern\":"+String(patternSequence.pattern)+",\"pattern_step\":"+String(patternSequence.step)+",\"pattern_total\":"+String(patternSequence.total)+",\"fastest\":"+String(patternRunning&&patternSequence.fastest()?"true":"false")+",\"clock_paused\":"+String("false")+",\"clock_limit_ms\":"+String(scoreLimit()<0?"null":String(scoreLimit()))+",\"encoder_range\":"+String(scs::profile().range)+",\"feedback\":[";
- for(int s=0;s<6;++s){const auto&sl=glove::slot(s);int margin=librarypolicy::margin(sl.lo,sl.hi,scs::profile().family==scs::Family::SCS);if(s)json+=",";json+="{\"id\":"+String(s+1)+",\"position\":"+String(actual[s])+",\"target\":"+String(poseTargets[s])+",\"voltage_raw\":"+String(volts[s])+",\"temperature\":"+String(temps[s])+",\"current_raw\":"+String(currentRaw[s])+",\"hold_limit\":"+String(appliedLimit[s])+",\"sample_age_ms\":"+String(now-positionSampleMs[s])+",\"position_age_ms\":"+String(now-positionSampleMs[s])+",\"position_sample_ms\":"+String(positionSampleMs[s])+",\"pos_valid\":"+String((positionValidMask&(1<<s))?"true":"false")+",\"position_valid\":"+String((positionValidMask&(1<<s))?"true":"false")+",\"health_age_ms\":"+String((healthValidMask&(1<<s))?now-healthSampleMs[s]:0)+",\"health_valid\":"+String((healthValidMask&(1<<s))?"true":"false")+",\"min\":"+String(sl.lo)+",\"max\":"+String(sl.hi)+",\"allowed_min\":"+String(max(0,int(sl.lo)-margin))+",\"allowed_max\":"+String(min(int(scs::profile().range),int(sl.hi)+margin))+",\"calibration_valid\":"+String(calibrationValid(s)?"true":"false")+"}";}
+ for(int s=0;s<glove::SLOT_COUNT;++s){const auto&sl=glove::slot(s);int margin=librarypolicy::margin(sl.lo,sl.hi,scs::profile().family==scs::Family::SCS);if(s)json+=",";json+="{\"id\":"+String(sl.id)+",\"position\":"+String(actual[s])+",\"target\":"+String(poseTargets[s])+",\"voltage_raw\":"+String(volts[s])+",\"temperature\":"+String(temps[s])+",\"current_raw\":"+String(currentRaw[s])+",\"hold_limit\":"+String(appliedLimit[s])+",\"sample_age_ms\":"+String(now-positionSampleMs[s])+",\"position_age_ms\":"+String(now-positionSampleMs[s])+",\"position_sample_ms\":"+String(positionSampleMs[s])+",\"pos_valid\":"+String((positionValidMask&(1<<s))?"true":"false")+",\"position_valid\":"+String((positionValidMask&(1<<s))?"true":"false")+",\"health_age_ms\":"+String((healthValidMask&(1<<s))?now-healthSampleMs[s]:0)+",\"health_valid\":"+String((healthValidMask&(1<<s))?"true":"false")+",\"min\":"+String(sl.lo)+",\"max\":"+String(sl.hi)+",\"allowed_min\":"+String(max(0,int(sl.lo)-margin))+",\"allowed_max\":"+String(min(int(scs::profile().range),int(sl.hi)+margin))+",\"calibration_valid\":"+String(calibrationValid(s)?"true":"false")+"}";}
  return json+"],\"pv\":"+String(positionValidMask)+",\"score_index\":"+String(playedEventCount)+",\"score_total\":"+String(count)+"}";
 }
 static String compactState(){
  refreshIdlePositions();const uint32_t now=millis();int ownerCode=owner=="usb"?1:(owner=="wifi"?2:0);
  String json="{\"v\":1,\"ct\":1,\"ca\":1,\"a\":"+String(running?1:0)+",\"i\":"+String(initializing?1:0)+",\"m\":"+String(patternRunning?2:training?1:0)+",\"s\":"+String(currentSlot)+",\"t\":"+String(elapsed())+",\"d\":"+String(duration)+",\"q\":"+String(tempo)+",\"k\":"+String(mask)+",\"h\":"+String(hold)+",\"r\":"+String(resistanceSupported?1:0)+",\"o\":"+String(ownerCode)+",\"e\":\""+escape(failure)+"\",\"x\":"+String(offhandTestMode?1:0)+",\"z\":"+String(recoveryMask)+",\"p\":"+String(scs::profile().family==scs::Family::SCS?1:0)+",\"l\":\""+escape(lastStopReason)+"\",\"la\":"+String(lastStopAt)+",\"pa\":"+String(lastPrepareMs)+",\"pm\":"+String(lastPoseMs)+",\"ts\":"+String(now)+",\"mm\":"+String(movingMask)+",\"pt\":"+String(patternSequence.pattern)+",\"ps\":"+String(patternSequence.step)+",\"pc\":"+String(patternSequence.total)+",\"pf\":"+String(patternRunning&&patternSequence.fastest()?1:0)+",\"cp\":"+String(0)+",\"cl\":"+String(scoreLimit())+",\"er\":"+String(scs::profile().range)+",\"b\":[";
- for(int s=0;s<6;++s){if(s)json+=",";const auto&sl=glove::slot(s);json+="["+String(sl.lo)+","+String(sl.hi)+","+String(librarypolicy::margin(sl.lo,sl.hi,scs::profile().family==scs::Family::SCS))+","+String(calibrationValid(s)?1:0)+"]";}json+="],\"f\":[";
- for(int s=0;s<6;++s){if(s)json+=",";json+="["+String(actual[s])+","+String(poseTargets[s])+","+String(now-positionSampleMs[s])+","+String(volts[s])+","+String(temps[s])+","+String(currentRaw[s])+","+String(appliedLimit[s])+","+String((healthValidMask&(1<<s))?now-healthSampleMs[s]:0)+","+String((healthValidMask&(1<<s))?1:0)+"]";}
+ for(int s=0;s<glove::SLOT_COUNT;++s){if(s)json+=",";const auto&sl=glove::slot(s);json+="["+String(sl.lo)+","+String(sl.hi)+","+String(librarypolicy::margin(sl.lo,sl.hi,scs::profile().family==scs::Family::SCS))+","+String(calibrationValid(s)?1:0)+"]";}json+="],\"f\":[";
+ for(int s=0;s<glove::SLOT_COUNT;++s){if(s)json+=",";json+="["+String(actual[s])+","+String(poseTargets[s])+","+String(now-positionSampleMs[s])+","+String(volts[s])+","+String(temps[s])+","+String(currentRaw[s])+","+String(appliedLimit[s])+","+String((healthValidMask&(1<<s))?now-healthSampleMs[s]:0)+","+String((healthValidMask&(1<<s))?1:0)+"]";}
  return json+"],\"pv\":"+String(positionValidMask)+",\"si\":"+String(playedEventCount)+",\"sn\":"+String(count)+"}";
 }
-static bool writeLimit(int s,uint16_t limit){uint8_t data[2]={uint8_t(limit),uint8_t(limit>>8)},back[2]={};if(!scs::writeRegs(s+1,48,data,2)||scs::lastError()||!scs::readRegs(s+1,48,2,back)||scs::lastError()||pgl::u16(back)!=limit)return false;appliedLimit[s]=limit;return true;}
-void stop(const char *reason){bool wasActive=running;if(wasActive)recordStop(reason);running=false;training=false;patternRunning=false;patternChangedMask=0;initializing=false;boundaryPending=boundaryReleaseStarted=false;repeatLiftMask=candidateLiftMask=0;mask=0;recoveryMask=0;movingMask=0;nextReady=false;if(playing)playing.close();owner="none";controller="";failure=reason;if(wasActive)glove::safe();for(int s=0;s<6;++s)if(limitsSaved&(1<<s)){if(appliedLimit[s]==originalLimit[s]||writeLimit(s,originalLimit[s]))limitsSaved&=~(1<<s);else{failure="hold_limit_restore_failed";recordStop(failure);}}enabledMask=0;}
+static bool writeLimit(int s,uint16_t limit){uint8_t data[2]={uint8_t(limit),uint8_t(limit>>8)},back[2]={};if(!scs::writeRegs(glove::slot(s).id,48,data,2)||scs::lastError()||!scs::readRegs(glove::slot(s).id,48,2,back)||scs::lastError()||pgl::u16(back)!=limit)return false;appliedLimit[s]=limit;return true;}
+void stop(const char *reason){bool wasActive=running;if(wasActive)recordStop(reason);running=false;training=false;patternRunning=false;patternChangedMask=0;initializing=false;boundaryPending=boundaryReleaseStarted=false;repeatLiftMask=candidateLiftMask=0;mask=0;recoveryMask=0;movingMask=0;nextReady=false;if(playing)playing.close();owner="none";controller="";failure=reason;if(wasActive)glove::safe();for(int s=0;s<glove::SLOT_COUNT;++s)if(limitsSaved&(1<<s)){if(appliedLimit[s]==originalLimit[s]||writeLimit(s,originalLimit[s]))limitsSaved&=~(1<<s);else{failure="hold_limit_restore_failed";recordStop(failure);}}enabledMask=0;}
 bool active(){return running;}
 static bool keep(const char *who){if(!motionOwnerMatches(who))return false;if(running)keepAt=millis();return true;}
 static void tickScoreTimeline();
 static bool changeTempo(int rate,const char *who){if(!librarypattern::validRate(rate)){failure="tempo_out_of_range";return false;}if(!motionOwnerMatches(who))return false;if(running&&!training&&!initializing)tickScoreTimeline();tempo=rate;if(patternRunning){patternSequence.rate=rate;duration=patternSequence.minimumDuration();}if(running)keepAt=millis();return true;}
 // Software targets use the complete saved calibrated stroke and one broadcast.
-static int target(int slot,bool pressed,uint8_t amplitude){const auto&s=glove::slot(slot);return librarytargets::softwareTarget(slot,scs::profile().family==scs::Family::SCS,s.lo,s.hi,hardwareMinimum[slot],hardwareMaximum[slot],pressed,amplitude);}
+static int target(int slot,bool pressed,uint8_t amplitude){const auto&s=glove::slot(slot);return librarytargets::softwareTarget(slot,scs::profile().family==scs::Family::SCS,s.lo,s.hi,hardwareMinimum[slot],hardwareMaximum[slot],pressed,amplitude,s.dir==glove::DIR_PRESS_MAX);}
 static bool applyOutput(int s){
- const bool pressed=s>0&&(mask&(1<<(s-1))),moving=movingMask&(1<<s);
+ const bool pressed=bool(mask&(1<<s)),moving=movingMask&(1<<s);
  if(resistanceSupported){uint16_t limit=libraryhold::limit(originalLimit[s],s,pressed,moving,hold);if(limit!=appliedLimit[s]&&!writeLimit(s,limit)){stop("hold_limit_write_readback_failed");return false;}}
  const bool enable=libraryhold::enabled(s,pressed,moving,hold);
  if(enable!=bool(enabledMask&(1<<s))){if(!glove::torqueSlot(s,enable)){stop("hold_torque_switch_failed");return false;}if(enable)enabledMask|=1<<s;else enabledMask&=~(1<<s);}
  return true;
 }
-static uint16_t speeds[6]={};
+static uint16_t speeds[glove::SLOT_COUNT]={};
 static bool prepare(int selected=0,int amplitude=100){
  const uint32_t prepareStart=millis();
  positionValidMask=0;
@@ -263,35 +264,35 @@ static bool prepare(int selected=0,int amplitude=100){
  if(limitsSaved){stop("restore_before_arm");if(limitsSaved){failure="hold_limit_restore_failed";return false;}}
  if(exclusiveBusy||glove::autoActive()||glove::mountActive()||glove::benchActive()||glove::rateActive()||glove::sweepActive()){failure="motion_busy";return false;}
  if(!glove::calibrated()||!glove::motionCalibrationSupported()){failure="calibration_not_ready";return false;}
- for(int s=0;s<6;++s)if(glove::slot(s).id!=s+1||!glove::slot(s).valid){failure="requires_ids_1_to_6_and_calibration";return false;}
+ for(int s=0;s<glove::SLOT_COUNT;++s)if(glove::slot(s).id!=glove::FIRST_ID+s||!glove::slot(s).valid){failure="requires_ids_1_to_5_and_calibration";return false;}
  if(!glove::armLibrarySoftwarePose(selected,amplitude)){failure=glove::armFailure();lastPrepareMs=millis()-prepareStart;recordStop(failure);return false;}
- for(int s=0;s<6;++s){
+ for(int s=0;s<glove::SLOT_COUNT;++s){
   const bool small=scs::profile().family==scs::Family::SCS;
-  if(!(small?scs::checkedBenchSpeed(s+1,1000,speeds[s]):scs::checkedNativePositionSpeed(s+1,speeds[s]))){failure="speed_register_incompatible";glove::safe();return false;}
+  if(!(small?scs::checkedBenchSpeed(glove::slot(s).id,1000,speeds[s]):scs::checkedNativePositionSpeed(glove::slot(s).id,speeds[s]))){failure="speed_register_incompatible";glove::safe();return false;}
  }
  limitsSaved=0;resistanceSupported=scs::profile().family==scs::Family::STS;
  recoveryMask=0;
- for(int s=0;s<6;++s){
+ for(int s=0;s<glove::SLOT_COUNT;++s){
   actual[s]=glove::armLibraryLastPosition(s);glove::slot(s).last=actual[s];poseTargets[s]=actual[s];hardwareMinimum[s]=glove::armLibraryHardwareMinimum(s);hardwareMaximum[s]=glove::armLibraryHardwareMaximum(s);
  }
- for(int s=0;s<6;++s)if(resistanceSupported){uint8_t raw[2]={};if(!scs::readRegs(s+1,16,2,raw)||scs::lastError()||pgl::u16(raw)==0||pgl::u16(raw)>1000){resistanceSupported=false;break;}originalLimit[s]=pgl::u16(raw);{uint8_t now[2]={};appliedLimit[s]=scs::readRegs(s+1,48,2,now)&&!scs::lastError()?pgl::u16(now):0;} /* 11-05：原值读舵机永久存的最大力矩(16)，不读临时力矩(48)——上次没恢复时 48 里是调低后的值，三根手指只剩 1/5 力气 */limitsSaved|=1<<s;}
+ for(int s=0;s<glove::SLOT_COUNT;++s)if(resistanceSupported){uint8_t raw[2]={};if(!scs::readRegs(glove::slot(s).id,16,2,raw)||scs::lastError()||pgl::u16(raw)==0||pgl::u16(raw)>1000){resistanceSupported=false;break;}originalLimit[s]=pgl::u16(raw);{uint8_t now[2]={};appliedLimit[s]=scs::readRegs(glove::slot(s).id,48,2,now)&&!scs::lastError()?pgl::u16(now):0;} /* 11-05：原值读舵机永久存的最大力矩(16)，不读临时力矩(48)——上次没恢复时 48 里是调低后的值，三根手指只剩 1/5 力气 */limitsSaved|=1<<s;}
  if(!resistanceSupported)limitsSaved=0;
- uint8_t ids[6]={1,2,3,4,5,6};uint16_t positions[6];const uint32_t sampleStart=millis();
- if(scs::syncReadPos(ids,6,positions,scs::positionReadBudget(6))!=6||scs::lastError()){failure="initial_position_frame_lost";glove::safe();recordStop(failure);return false;}
+ uint8_t ids[glove::SLOT_COUNT];for(int s=0;s<glove::SLOT_COUNT;++s)ids[s]=glove::slot(s).id;uint16_t positions[glove::SLOT_COUNT];const uint32_t sampleStart=millis();
+ if(scs::syncReadPos(ids,glove::SLOT_COUNT,positions,scs::positionReadBudget(glove::SLOT_COUNT))!=glove::SLOT_COUNT||scs::lastError()){failure="initial_position_frame_lost";glove::safe();recordStop(failure);return false;}
  recoveryMask=0;
- for(int s=0;s<6;++s){if(positions[s]<hardwareMinimum[s]||positions[s]>hardwareMaximum[s]){failure="initial_position_hardware_limit";glove::safe();recordStop(failure);return false;}actual[s]=positions[s];glove::slot(s).last=actual[s];poseTargets[s]=target(s,s>0&&(selected&(1<<(s-1))),s==0?100:amplitude);poseFrom[s]=actual[s];positionSampleMs[s]=sampleStart;}
- enabledMask=0x3f;positionValidMask=0x3f;movingMask=0;healthValidMask=0;positionsReady=0;feedbackSlot=0;feedbackAt=positionsAt=millis();for(int s=0;s<6;++s){axisPoseAt[s]=millis();const int tol=scs::profile().family==scs::Family::SCS?35:114;if(abs(int(poseTargets[s])-actual[s])>tol)movingMask|=1<<s;else positionsReady|=1<<s;}
+ for(int s=0;s<glove::SLOT_COUNT;++s){if(positions[s]<hardwareMinimum[s]||positions[s]>hardwareMaximum[s]){failure="initial_position_hardware_limit";glove::safe();recordStop(failure);return false;}actual[s]=positions[s];glove::slot(s).last=actual[s];poseTargets[s]=target(s,bool(selected&(1<<s)),amplitude);poseFrom[s]=actual[s];positionSampleMs[s]=sampleStart;}
+ enabledMask=glove::ALL_MASK;positionValidMask=glove::ALL_MASK;movingMask=0;healthValidMask=0;positionsReady=0;feedbackSlot=0;feedbackAt=positionsAt=millis();for(int s=0;s<glove::SLOT_COUNT;++s){axisPoseAt[s]=millis();const int tol=scs::profile().family==scs::Family::SCS?35:114;if(abs(int(poseTargets[s])-actual[s])>tol)movingMask|=1<<s;else positionsReady|=1<<s;}
  lastPrepareMs=millis()-prepareStart;
  return true;
 }
 // Validate the complete candidate before any target, timer or output changes.
 // Arrival and recorded calibration feedback do not veto bounded software goals.
 // -1 is an invalid commanded target; 1 can be committed immediately.
-static int poseTransition(uint8_t selected,uint16_t computed[6],uint8_t lifted=0){
- for(int s=0;s<6;++s){const uint8_t bit=s?1<<(s-1):0;int goal=s==0?target(0,false,100):target(s,bool(selected&bit),amp);if(s&&!(selected&bit)&&(lifted&bit)){const auto&slot=glove::slot(s);goal=librarytargets::repeatedReleaseTarget(s,scs::profile().family==scs::Family::SCS,slot.lo,slot.hi,hardwareMinimum[s],hardwareMaximum[s]);}if(goal<0)return -1;computed[s]=goal;}
+static int poseTransition(uint8_t selected,uint16_t computed[glove::SLOT_COUNT],uint8_t lifted=0){
+ for(int s=0;s<glove::SLOT_COUNT;++s){const uint8_t bit=1<<s;int goal=target(s,bool(selected&bit),amp);if(!(selected&bit)&&(lifted&bit)){const auto&slot=glove::slot(s);goal=librarytargets::repeatedReleaseTarget(s,scs::profile().family==scs::Family::SCS,slot.lo,slot.hi,hardwareMinimum[s],hardwareMaximum[s],slot.dir==glove::DIR_PRESS_MAX);}if(goal<0)return -1;computed[s]=goal;}
  return 1;
 }
-static bool sendPose(bool forceAll=false){const uint32_t poseStart=millis();uint16_t computed[6];if(poseTransition(mask,computed,repeatLiftMask)<0){stop("working_target_invalid");return false;}if(patternRunning)patternChangedMask=0;scs::SyncItem items[6];int n=0;for(int s=0;s<6;++s){uint16_t pos=computed[s];if(pos!=poseTargets[s]||forceAll){poseFrom[s]=actual[s];poseTargets[s]=pos;axisPoseAt[s]=millis();positionsReady&=~(1<<s);movingMask|=1<<s;if(patternRunning)patternChangedMask|=1<<s;items[n++]={uint8_t(s+1),pos,speeds[s],0};}
+static bool sendPose(bool forceAll=false){const uint32_t poseStart=millis();uint16_t computed[glove::SLOT_COUNT];if(poseTransition(mask,computed,repeatLiftMask)<0){stop("working_target_invalid");return false;}if(patternRunning)patternChangedMask=0;scs::SyncItem items[glove::SLOT_COUNT];int n=0;for(int s=0;s<glove::SLOT_COUNT;++s){uint16_t pos=computed[s];if(pos!=poseTargets[s]||forceAll){poseFrom[s]=actual[s];poseTargets[s]=pos;axisPoseAt[s]=millis();positionsReady&=~(1<<s);movingMask|=1<<s;if(patternRunning)patternChangedMask|=1<<s;items[n++]={glove::slot(s).id,pos,speeds[s],0};}
   if(!applyOutput(s))return false;
  }if(n)scs::syncMove(items,n,true);poseAt=millis();lastPoseMs=millis()-poseStart;if(scs::lastError()){failure="sync_write_failed";stop("sync_write_failed");return false;}return true;}
 static uint32_t playFrom=0;
@@ -310,13 +311,13 @@ static bool startPlay(int slot,int rate,int amplitude,const char *who,int resist
  // Resume (pause → continue): skip every event that begins before `from`;
  // all fingers start lifted and the score clock starts at `from`.
  while(from&&index<count){if(!playReader.event(previousEvent,nextEvent)){stop("score_read_error");return false;}if(nextEvent.t>=from){nextReady=true;break;}previousEvent=nextEvent.t;++index;++playedEventCount;}
- // The canonical clock and first six-axis musical broadcast begin together
+ // The canonical clock and first five-finger musical broadcast begin together
  // after hardware arming. Force all axes even if a goal is already identical.
  started=keepAt=millis();scoreClock.start(started,from);
  if(!sendPose(true))return false;mask=0;tickScoreTimeline();return running;
 }
 static bool train(int selected,int resistance,int amplitude,const char *who){
- if(!motionOwnerMatches(who))return false;if(selected<0||selected>31||resistance<0||resistance>100||amplitude<1||amplitude>100){failure="train_parameters_invalid";return false;}if(running&&(!training||patternRunning)){failure="motion_busy";return false;}
+ if(!motionOwnerMatches(who))return false;if(selected<0||selected>glove::ALL_MASK||resistance<0||resistance>100||amplitude<1||amplitude>100){failure="train_parameters_invalid";return false;}if(running&&(!training||patternRunning)){failure="motion_busy";return false;}
  if(scs::profile().family==scs::Family::SCS&&resistance!=0&&resistance!=100){failure="sc09_hold_supports_0_or_100";return false;}
  const bool freshStart=!running;if(freshStart&&!prepare(selected,amplitude))return false;
  if(!resistanceSupported&&resistance!=0&&resistance!=100){glove::safe();failure="hold_register_not_verified";return false;}
@@ -333,10 +334,10 @@ static bool peekScoreEvent(){if(index>=count)return true;if(!nextReady){if(!play
 static bool prepareBoundary(){
  if(boundaryPending)return true;if(!peekScoreEvent())return false;
  boundaryAt=duration;if(index<count)boundaryAt=min(boundaryAt,nextEvent.t);
- for(int f=0;f<5;++f)if(mask&(1<<f))boundaryAt=min(boundaryAt,endTimes[f]);
+ for(int f=0;f<glove::SLOT_COUNT;++f)if(mask&(1<<f))boundaryAt=min(boundaryAt,endTimes[f]);
  candidateMask=mask;boundaryRepeatMask=0;candidateEventCount=0;
  memcpy(candidateEnds,endTimes,sizeof(endTimes));
- for(int f=0;f<5;++f)if((mask&(1<<f))&&endTimes[f]<=boundaryAt)candidateMask&=~(1<<f);
+ for(int f=0;f<glove::SLOT_COUNT;++f)if((mask&(1<<f))&&endTimes[f]<=boundaryAt)candidateMask&=~(1<<f);
  boundaryReleaseMask=candidateMask;
  while(index<count&&nextEvent.t==boundaryAt){
   const uint8_t bit=1<<(nextEvent.finger-1);
@@ -366,7 +367,7 @@ static void tickScoreTimeline(){
    }
    return;
   }
-  uint16_t checked[6];
+  uint16_t checked[glove::SLOT_COUNT];
   if(poseTransition(candidateMask,checked,candidateLiftMask)<0){stop("working_target_invalid");return;}
   const bool finalReturn=boundaryAt>=duration;
   if(finalReturn)hold=100; // Submit the final lifted pose, then release torque; no arrival wait.
@@ -394,7 +395,9 @@ static void downloadScore(){
  });
 }
 static void portalCacheHeaders();
-static String statusJson(){String json=state();json.remove(json.length()-1);json+=",\"piano_ids\":[2,3,4,5,6],\"thumb_pose_id\":1,\"direction_source\":\"fixed_model\",\"press_directions\":[";for(int s=0;s<6;++s){if(s)json+=",";json+=librarytargets::pressMaximum(s,scs::profile().family==scs::Family::SCS)?"\"max\"":"\"min\"";}json+="]";json+=",\"test_mode\":\""+String(offhandTestMode?"OFFHAND":"NORMAL")+"\",\"recovery_mask\":"+String(recoveryMask);bool calibrated=glove::calibrated()&&glove::motionCalibrationSupported();for(int s=0;s<6;++s)calibrated=calibrated&&glove::slot(s).id==s+1&&calibrationValid(s);bool busy=running||exclusiveBusy||glove::autoActive()||glove::mountActive()||glove::benchActive()||glove::rateActive()||glove::sweepActive();const char*readinessError=!calibrated?"calibration_not_ready":busy?"motion_busy":(incoming||uploadSlot)?"upload_active_finish_or_abort_first":positionValidMask!=0x3f?"position_feedback_lost":"none";json+=",\"software_ready\":true,\"storage_ready\":"+String(ready?"true":"false")+",\"calibration_ready\":"+String(calibrated?"true":"false")+",\"motion_busy\":"+String(busy?"true":"false")+",\"motion_ready\":"+String(calibrated&&!busy&&!incoming&&!uploadSlot&&positionValidMask==0x3f?"true":"false")+",\"readiness_error\":\""+readinessError+"\",\"controller_id\":\""+escape(controller)+"\",\"upload_active\":"+String((incoming||uploadSlot)?"true":"false")+",\"upload_protocol\":\"chunks-v1\",\"upload_chunk_max\":"+String(librarystorage::chunkBytes);return json+",\"model\":\""+String(scs::profile().family==scs::Family::SCS?"SC09":"STS3032-C001")+"\",\"hold_adjustable\":"+String(scs::profile().family==scs::Family::STS?"true":"false")+",\"last_stop_reason\":\""+escape(lastStopReason)+"\",\"last_stop_at_ms\":"+String(lastStopAt)+",\"last_prepare_ms\":"+String(lastPrepareMs)+",\"last_pose_ms\":"+String(lastPoseMs)+"}";}
+static String statusJson(){String json=state();json.remove(json.length()-1);json+=",\"firmware_version\":\"2.2.5-r35.0\",\"axes\":"+String(glove::SLOT_COUNT)+",\"first_id\":"+String(glove::FIRST_ID)+",\"piano_ids\":[";
+ for(int s=0;s<glove::SLOT_COUNT;++s){if(s)json+=",";json+=String(glove::FIRST_ID+s);}
+ json+="],\"direction_source\":\"calibration\",\"press_directions\":[";for(int s=0;s<glove::SLOT_COUNT;++s){if(s)json+=",";json+=glove::slot(s).dir==glove::DIR_PRESS_MAX?"\"max\"":"\"min\"";}json+="]";json+=",\"test_mode\":\""+String(offhandTestMode?"OFFHAND":"NORMAL")+"\",\"recovery_mask\":"+String(recoveryMask);bool calibrated=glove::calibrated()&&glove::motionCalibrationSupported();for(int s=0;s<glove::SLOT_COUNT;++s)calibrated=calibrated&&glove::slot(s).id==glove::FIRST_ID+s&&calibrationValid(s);bool busy=running||exclusiveBusy||glove::autoActive()||glove::mountActive()||glove::benchActive()||glove::rateActive()||glove::sweepActive();const char*readinessError=!calibrated?"calibration_not_ready":busy?"motion_busy":(incoming||uploadSlot)?"upload_active_finish_or_abort_first":positionValidMask!=glove::ALL_MASK?"position_feedback_lost":"none";json+=",\"software_ready\":true,\"storage_ready\":"+String(ready?"true":"false")+",\"calibration_ready\":"+String(calibrated?"true":"false")+",\"motion_busy\":"+String(busy?"true":"false")+",\"motion_ready\":"+String(calibrated&&!busy&&!incoming&&!uploadSlot&&positionValidMask==glove::ALL_MASK?"true":"false")+",\"readiness_error\":\""+readinessError+"\",\"controller_id\":\""+escape(controller)+"\",\"upload_active\":"+String((incoming||uploadSlot)?"true":"false")+",\"upload_protocol\":\"chunks-v1\",\"upload_chunk_max\":"+String(librarystorage::chunkBytes);return json+",\"model\":\""+String(scs::profile().family==scs::Family::SCS?"SC09":"STS3032-C001")+"\",\"hold_adjustable\":"+String(scs::profile().family==scs::Family::STS?"true":"false")+",\"last_stop_reason\":\""+escape(lastStopReason)+"\",\"last_stop_at_ms\":"+String(lastStopAt)+",\"last_prepare_ms\":"+String(lastPrepareMs)+",\"last_pose_ms\":"+String(lastPoseMs)+"}";}
 static void serveScore(){
  int slot=web.arg("slot").toInt();auto stream=std::make_shared<ScoreStream>();uint8_t h[128];
  if(!openScore(slot,stream->file,h)){failure="score_missing_or_corrupt";response(false);return;}
@@ -412,6 +415,75 @@ static void serveScore(){
   if(stream->index<stream->count)return true;
   out+="]}";return false;
  });
+}
+// A calibration request cannot arm a servo, send a pose or extend the motion lease.
+static bool calibrationBusy(){
+ return running||initializing||exclusiveBusy||incoming||uploadSlot||limitsSaved||
+        glove::demoActive()||glove::autoActive()||glove::benchActive()||
+        glove::mountActive()||glove::rateActive()||glove::sweepActive();
+}
+static const char *readCalibration(glove::ArmCheck *rows){
+ if(glove::armed())return "calibration_disarm_required";
+ if(calibrationBusy())return "motion_busy";
+ const auto &pf=scs::profile();
+ if(!pf.probed||(pf.family!=scs::Family::STS&&pf.family!=scs::Family::SCS))return "profile_not_verified";
+ const char *error=nullptr;
+ for(int s=0;s<glove::SLOT_COUNT;++s){
+  auto &row=rows[s];
+  if(glove::slot(s).id!=glove::FIRST_ID+s){error="calibration_id_mismatch";continue;}
+  const bool ok=glove::inspectArmSlot(s,row);
+  if(!ok||!row.feedbackOk||!row.registersOk||!row.limitsOk)error="calibration_feedback_failed";
+  else if(row.torque!=0)error="calibration_disarm_required";
+  else if(row.minimum<0||row.maximum>pf.range||row.minimum>=row.maximum||
+          row.position<row.minimum||row.position>row.maximum)error="calibration_hardware_limits";
+ }
+ return error;
+}
+static void serveCalibration(){
+ glove::ArmCheck rows[glove::SLOT_COUNT]={};
+ const char *error=readCalibration(rows);
+ String out;out.reserve(1420);
+ out="{\"ok\":true,\"axes\":"+String(glove::SLOT_COUNT)+",\"first_id\":"+String(glove::FIRST_ID);
+ out+=",\"encoder_range\":"+String(scs::profile().range)+",\"armed\":"+String(glove::armed()?"true":"false");
+ out+=",\"busy\":"+String(calibrationBusy()?"true":"false")+",\"calibrated\":"+String(glove::calibrated()?"true":"false");
+ out+=",\"can_save\":"+String(error?"false":"true")+",\"error\":\""+String(error?error:"none")+"\",\"feedback\":[";
+ for(int s=0;s<glove::SLOT_COUNT;++s){
+  const auto &row=rows[s];const auto &sl=glove::slot(s);
+  const bool fresh=row.feedbackOk&&row.position>=0&&row.position<=scs::profile().range;
+  const bool valid=calibrationValid(s)&&sl.id==glove::FIRST_ID+s;
+  if(s)out+=",";
+  out+="{\"id\":"+String(sl.id)+",\"position\":"+(fresh?String(row.position):String("null"));
+  out+=",\"position_valid\":"+String(fresh?"true":"false")+",\"valid\":"+String(valid?"true":"false");
+  out+=",\"release\":"+(valid?String(glove::releaseEnd(s)):String("null"))+",\"press\":"+(valid?String(glove::pressEnd(s)):String("null"));
+  out+=",\"dir\":\""+String(sl.dir==glove::DIR_PRESS_MAX?"max":"min")+"\",\"torque\":"+(row.registersOk?String(row.torque):String("null"));
+  out+=",\"hardware_min\":"+(row.limitsOk?String(row.minimum):String("null"))+",\"hardware_max\":"+(row.limitsOk?String(row.maximum):String("null"))+"}";
+ }
+ web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out+"]}");
+}
+static void saveCalibration(){
+ auto fail=[](const char*why){web.send(400,"application/json",String("{\"ok\":false,\"error\":\"")+why+"\"}");};
+ const String token=web.header("X-Piano-Controller");
+ if(!token.length()||!librarycontroller::validToken(token.c_str(),token.length()))return fail("controller_token_invalid");
+ if(web.args()!=2*glove::SLOT_COUNT)return fail("calibration_fields_invalid");
+ uint16_t released[glove::SLOT_COUNT],pressed[glove::SLOT_COUNT];
+ for(int s=0;s<glove::SLOT_COUNT;++s){
+  char key[16];int r,p;
+  snprintf(key,sizeof(key),"release%d",glove::FIRST_ID+s);
+  if(!httpInteger(key,0,scs::profile().range,r))return fail("calibration_fields_invalid");
+  snprintf(key,sizeof(key),"press%d",glove::FIRST_ID+s);
+  if(!httpInteger(key,0,scs::profile().range,p))return fail("calibration_fields_invalid");
+  if(r==p)return fail("calibration_endpoints_equal");
+  released[s]=r;pressed[s]=p;
+ }
+ glove::ArmCheck rows[glove::SLOT_COUNT]={};
+ if(const char *error=readCalibration(rows))return fail(error);
+ for(int s=0;s<glove::SLOT_COUNT;++s){
+  const auto &row=rows[s];
+  if(released[s]<row.minimum||released[s]>row.maximum||pressed[s]<row.minimum||pressed[s]>row.maximum)
+    return fail("calibration_hardware_limits");
+ }
+ if(!glove::saveManualCalibration(released,pressed))return fail("calibration_save_failed");
+ web.send(200,"application/json","{\"ok\":true}");
 }
 static void serveAudio(){
  int slot=web.arg("slot").toInt();if(!validSlot(slot)||!meta[slot].valid){failure="score_missing_or_corrupt";response(false);return;}
@@ -442,7 +514,7 @@ static bool __attribute__((noinline)) readScoreUsb(int slot){
  for(uint32_t i=0;i<pgl::u32(header+8);++i){if(!reader.event(previous,event)){ok=false;break;}previous=event.t;pgl::bytes(event,bytes);for(int j=0;j<16;++j)sprintf(hex+2*j,"%02x",bytes[j]);Serial.printf("LIB_DATA hex=%s\n",hex);if(!(i%64))delay(0);}
  ok=ok&&reader.exhausted();file.close();if(!ok)failure="score_read_error";return ok;
 }
-static const char PAGE[] PROGMEM=R"HTML(<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>钢琴手套</title><style>body{font:17px system-ui;background:#13212b;color:#eef6fa;margin:24px;max-width:900px}button,input,select{font:inherit;padding:12px;border-radius:10px;margin:6px;background:#e6f8fb}button{cursor:pointer}#stop{background:#ff6c78}section{padding:18px;background:#233845;border-radius:16px;margin:14px 0}small{color:#a9c3cd}</style><h1>钢琴手套 · 手机控制</h1><small>连接手套热点即可操作，电脑无需开机。</small><section><h2>本地曲库</h2><button onclick="load()">刷新曲库</button><span id="capacity"></span><p><input id="slot" type="number" min="1" max="100" value="1"><input id="file" type="file" accept=".pgl"><button onclick="upload()">上传曲谱</button></p><select id="songs"></select><button onclick="play()">开始曲谱</button><button onclick="removeScore()">删除</button><p>速度 <input id="tempo" type="range" min="50" max="200" value="100" oninput="tempoText.textContent=this.value+'%' "><span id="tempoText">100%</span></p><p>幅度 <input id="amplitude" type="range" min="20" max="100" step="20" value="100" oninput="ampText.textContent=this.value+'%' "><span id="ampText">100%</span></p></section><section><h2>手指训练</h2><div id="fingers"></div><button onclick="training(0)">全部抬起</button><button onclick="training(31)">五指按下</button><small>未动手指保持抬起；拇指由 ID 2 驱动。</small></section><button id="stop" onclick="stop()">■ 停止</button><pre id="status">正在连接…</pre><script>
+static const char PAGE[] PROGMEM=R"HTML(<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>钢琴手套</title><style>body{font:17px system-ui;background:#13212b;color:#eef6fa;margin:24px;max-width:900px}button,input,select{font:inherit;padding:12px;border-radius:10px;margin:6px;background:#e6f8fb}button{cursor:pointer}#stop{background:#ff6c78}section{padding:18px;background:#233845;border-radius:16px;margin:14px 0}small{color:#a9c3cd}</style><h1>钢琴手套 · 手机控制</h1><small>连接手套热点即可操作，电脑无需开机。</small><section><h2>本地曲库</h2><button onclick="load()">刷新曲库</button><span id="capacity"></span><p><input id="slot" type="number" min="1" max="100" value="1"><input id="file" type="file" accept=".pgl"><button onclick="upload()">上传曲谱</button></p><select id="songs"></select><button onclick="play()">开始曲谱</button><button onclick="removeScore()">删除</button><p>速度 <input id="tempo" type="range" min="50" max="200" value="100" oninput="tempoText.textContent=this.value+'%' "><span id="tempoText">100%</span></p><p>幅度 <input id="amplitude" type="range" min="20" max="100" step="20" value="100" oninput="ampText.textContent=this.value+'%' "><span id="ampText">100%</span></p></section><section><h2>手指训练</h2><div id="fingers"></div><button onclick="training(0)">全部抬起</button><button onclick="training(31)">五指按下</button><small>未动手指保持抬起；拇指由 ID 1 驱动。</small></section><button id="stop" onclick="stop()">■ 停止</button><pre id="status">正在连接…</pre><script>
 let timeline=[],audio,voices=new Map(),previousElapsed=-1;const $=x=>document.getElementById(x);async function api(path,data){let r=await fetch(path,data?{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)}:{});let j=await r.json();if(!r.ok)throw Error(j.error||r.status);return j}async function load(){let j=await api('/api/library');$('capacity').textContent=j.count+'/100 首 · 可用 '+Math.round(j.free/1024)+' KB';$('songs').innerHTML='';for(let s of j.slots){let o=document.createElement('option');o.value=s.slot;o.textContent=s.slot+' · '+s.title;$('songs').append(o)}}async function upload(){try{let f=$('file').files[0];if(!f)return;let r=await fetch('/api/upload?slot='+$('slot').value,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:await f.arrayBuffer()});let j=await r.json();if(!r.ok)throw Error(j.error);await load()}catch(e){$('status').textContent=e.message}}async function removeScore(){await api('/api/delete',{slot:$('songs').value});load()}function silence(){for(let v of voices.values()){v.g.gain.setTargetAtTime(0,audio.currentTime,.03);v.o.stop(audio.currentTime+.15)}voices.clear()}async function play(){try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();await audio.resume();silence();timeline=(await api('/api/score?slot='+$('songs').value)).notes;previousElapsed=-1;await api('/api/play',{slot:$('songs').value,tempo:$('tempo').value,amplitude:$('amplitude').value})}catch(e){$('status').textContent=e.message}}async function stop(){await api('/api/stop',{});if(audio)silence()}async function training(mask){try{await api('/api/train',{mask,hold:100,amplitude:$('amplitude').value})}catch(e){$('status').textContent=e.message}}['拇指','食指','中指','无名指','小指'].forEach((name,i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>training(1<<i);$('fingers').append(b)});setInterval(async()=>{try{await api('/api/keep',{});let s=await api('/api/state');$('status').textContent=(s.active?'运行中':'已停止')+' · '+(s.elapsed_ms/1000).toFixed(2)+' s · '+s.error;if(audio){if(!s.active){silence();previousElapsed=-1}else if(s.mode==='score'){let t=s.elapsed_ms;for(let n of timeline){if(n.t_ms>previousElapsed&&n.t_ms<=t&&n.t_ms+n.duration_ms>t){let o=audio.createOscillator(),g=audio.createGain();o.type='triangle';o.frequency.value=440*Math.pow(2,(n.pitch-69)/12);g.gain.value=.11*n.velocity/127;o.connect(g).connect(audio.destination);o.start();voices.set(n,{o,g,end:n.t_ms+n.duration_ms})}}for(let[n,v]of voices)if(t>=v.end){v.g.gain.setTargetAtTime(0,audio.currentTime,.025);v.o.stop(audio.currentTime+.13);voices.delete(n)}previousElapsed=t}}}catch(e){$('status').textContent=e.message;if(audio)silence()}},200);load();</script>)HTML";
 static bool blankStoragePartition(){
  const esp_partition_t *partition=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_SPIFFS,nullptr);
@@ -597,6 +669,9 @@ void begin(){
  web.on("/software-upload.css",HTTP_GET,[]{web.send_gzip(200,"text/css; charset=utf-8",SOFTWARE_UPLOAD_CSS_GZ,sizeof(SOFTWARE_UPLOAD_CSS_GZ));});
 #endif
 
+ web.on("/five-range.html",HTTP_GET,[]{portalCacheHeaders();web.send_gzip(200,"text/html; charset=utf-8",FIVE_RANGE_HTML_GZ,sizeof(FIVE_RANGE_HTML_GZ));});
+ web.on("/api/calibration",HTTP_GET,serveCalibration);
+ web.on("/api/calibration/save",HTTP_POST,saveCalibration);
  web.on("/api/library",HTTP_GET,[]{web.send(200,"application/json",listing());});
  web.on("/api/wifi",HTTP_GET,[]{portalCacheHeaders();web.send(200,"application/json",wifiDiagnostics());});
  web.on("/api/state",HTTP_GET,[]{touchController();web.send(200,"application/json",statusJson());});
@@ -608,7 +683,7 @@ void begin(){
  web.on("/api/tempo",HTTP_POST,[]{int rate;response(httpInteger("tempo",50,1000,rate)&&changeTempo(rate,"wifi"));});
  web.on("/api/stop",HTTP_POST,[]{if(!motionOwnerMatches("wifi")){response(false);return;}stop();glove::safe();response(true);});
  web.on("/api/play",HTTP_POST,[]{int slot,rate,amplitude,resistance=100,from=0;response(httpInteger("slot",1,100,slot)&&httpInteger("tempo",50,1000,rate)&&httpInteger("amplitude",1,100,amplitude)&&(!web.hasArg("hold")||httpInteger("hold",0,100,resistance))&&(!web.hasArg("from")||httpInteger("from",0,86400000,from))&&startPlay(slot,rate,amplitude,"wifi",resistance,uint32_t(from)));});
- web.on("/api/train",HTTP_POST,[]{int mask,resistance,amplitude;response(httpInteger("mask",0,31,mask)&&httpInteger("hold",0,100,resistance)&&httpInteger("amplitude",1,100,amplitude)&&train(mask,resistance,amplitude,"wifi"));});
+ web.on("/api/train",HTTP_POST,[]{int mask,resistance,amplitude;response(httpInteger("mask",0,glove::ALL_MASK,mask)&&httpInteger("hold",0,100,resistance)&&httpInteger("amplitude",1,100,amplitude)&&train(mask,resistance,amplitude,"wifi"));});
  web.on("/api/pattern",HTTP_POST,[]{int pattern,repeats,rate,amplitude,resistance;response(httpInteger("pattern",0,2,pattern)&&httpInteger("repeats",1,20,repeats)&&httpInteger("tempo",0,1000,rate)&&httpInteger("amplitude",1,100,amplitude)&&httpInteger("hold",0,100,resistance)&&startPattern(pattern,repeats,rate,amplitude,resistance,"wifi"));});
  web.on("/api/delete",HTTP_POST,[]{int slot;response(validController("wifi")&&httpInteger("slot",1,100,slot)&&(web.cancelProducers(),deleteScore(slot)));});
  web.on("/api/upload/begin",HTTP_POST,[]{int slot,bytes;response(httpInteger("slot",1,100,slot)&&httpInteger("bytes",144,librarystorage::maximumRawBytes,bytes)&&startUpload(slot,bytes,"wifi"));});
@@ -636,14 +711,14 @@ static void serviceMotion(){
  if(!glove::armed()){stop("external_stop");return;}
  if(librarycontroller::leaseExpired(millis(),keepAt,owner=="wifi",!training&&!patternRunning)){stop("controller_disconnected");return;}
  if(millis()-positionsAt>=20){
-  const uint32_t sampled=positionsAt=millis();uint8_t ids[6]={1,2,3,4,5,6};uint16_t positions[6];
-  if(scs::syncReadPos(ids,6,positions,scs::positionReadBudget(6),actualSpeed,actualMoving)!=6||scs::lastError()){
+  const uint32_t sampled=positionsAt=millis();uint8_t ids[glove::SLOT_COUNT];for(int s=0;s<glove::SLOT_COUNT;++s)ids[s]=glove::slot(s).id;uint16_t positions[glove::SLOT_COUNT];
+  if(scs::syncReadPos(ids,glove::SLOT_COUNT,positions,scs::positionReadBudget(glove::SLOT_COUNT),actualSpeed,actualMoving)!=glove::SLOT_COUNT||scs::lastError()){
    positionValidMask=0;if(++positionMisses>=positionMissLimit){stop("position_feedback_lost");return;}
   }else{
-   positionMisses=0;positionValidMask=0x3f;
-   for(int s=0;s<6;++s){actual[s]=positions[s];positionSampleMs[s]=sampled;glove::slot(s).last=positions[s];}
+   positionMisses=0;positionValidMask=glove::ALL_MASK;
+   for(int s=0;s<glove::SLOT_COUNT;++s){actual[s]=positions[s];positionSampleMs[s]=sampled;glove::slot(s).last=positions[s];}
    bool outside=false;
-   for(int s=0;s<6;++s){
+   for(int s=0;s<glove::SLOT_COUNT;++s){
     int pos=actual[s];
     if(pos<hardwareMinimum[s]||pos>hardwareMaximum[s])outside=true;
     // Recorded calibration is advisory feedback, not a runtime stop boundary.
@@ -657,8 +732,8 @@ static void serviceMotion(){
   }
  }
  if(millis()-feedbackAt>=100){
-  const uint32_t sampled=feedbackAt=millis();int s=feedbackSlot;feedbackSlot=(feedbackSlot+1)%6;scs::Feedback fb;
-  if(!scs::readFeedback(s+1,fb)||scs::lastError()||!fb.ok){
+  const uint32_t sampled=feedbackAt=millis();int s=feedbackSlot;feedbackSlot=(feedbackSlot+1)%glove::SLOT_COUNT;scs::Feedback fb;
+  if(!scs::readFeedback(glove::slot(s).id,fb)||scs::lastError()||!fb.ok){
    healthValidMask&=~(1<<s);if(++healthMisses>=healthMissLimit){stop("health_feedback_lost");return;}
   }else{
    healthMisses=0;volts[s]=fb.voltage;temps[s]=fb.temp;currentRaw[s]=fb.current;healthSampleMs[s]=sampled;healthValidMask|=1<<s;
@@ -667,7 +742,7 @@ static void serviceMotion(){
    if(fb.voltage>=40&&fb.voltage<=65)powerMisses=0;else if(++powerMisses>=powerMissLimit){stop("temperature_or_voltage");return;}
   }
  }
- if(initializing){if(patternRunning?patternPreparationReady():positionsReady==0x3f){initializing=false;hold=requestedHold;started=millis();if(patternRunning){patternSequence.phaseStarted=started;mask=patternSequence.mask();}else scoreClock.start(started,playFrom);if(!sendPose())return;}else return;}
+ if(initializing){if(patternRunning?patternPreparationReady():positionsReady==glove::ALL_MASK){initializing=false;hold=requestedHold;started=millis();if(patternRunning){patternSequence.phaseStarted=started;mask=patternSequence.mask();}else scoreClock.start(started,playFrom);if(!sendPose())return;}else return;}
  if(patternRunning){const uint32_t now=millis();const bool arrived=patternPhaseReady();if(patternSequence.due(now,arrived)){if(!patternSequence.advance(now)){stop("completed");return;}mask=patternSequence.mask();sendPose();}return;}
  if(training)return;
  tickScoreTimeline();
@@ -696,13 +771,13 @@ bool command(int n,char**t){
  if(n<1||strcmp(t[0],"LIB"))return false;String action=n>=2?t[1]:"INFO";bool ok=false;
  if(action=="RELEASE"){if(n!=2){Serial.println("ERR LIB RELEASE usage");return true;}releaseUsb();return true;}
  if(action=="TEST"&&n==3&&(!strcmp(t[2],"OFFHAND")||!strcmp(t[2],"NORMAL"))){stop("test_mode_changed");glove::safe();offhandTestMode=!strcmp(t[2],"OFFHAND");recoveryMask=0;Serial.printf("OK LIB TEST mode=%s torque=off persistent=0\n",offhandTestMode?"OFFHAND":"NORMAL");return true;}
- if(action=="INFO"){Serial.printf("OK LIB INFO ready=%d count=%d max=100 release_usb=1 score_clock=continuous-v1 calibration_advisory=1 firmware_perf=r29 software_inset=0 software_speed=native_max arrival_wait=0 boot_wait_files=1 fastest_feedback_turn=1 fastest_turn=native_motion_end play_from=1 chunk_max=384 upload_owner=%s total=%u used=%u free=%u ap=%s ip=%s\n",ready,libraryCount(),uploadOwner.c_str(),unsigned(SPIFFS.totalBytes()),unsigned(SPIFFS.usedBytes()),unsigned(SPIFFS.totalBytes()-SPIFFS.usedBytes()),ssid(),ip().c_str());return true;}
+ if(action=="INFO"){Serial.printf("OK LIB INFO ready=%d count=%d max=100 release_usb=1 score_clock=continuous-v1 calibration_advisory=1 firmware_perf=r35.0 axes=%d first_id=%d software_inset=0 software_speed=native_max arrival_wait=0 boot_wait_files=1 fastest_feedback_turn=1 fastest_turn=native_motion_end play_from=1 chunk_max=384 upload_owner=%s total=%u used=%u free=%u ap=%s ip=%s\n",ready,libraryCount(),int(glove::SLOT_COUNT),int(glove::FIRST_ID),uploadOwner.c_str(),unsigned(SPIFFS.totalBytes()),unsigned(SPIFFS.usedBytes()),unsigned(SPIFFS.totalBytes()-SPIFFS.usedBytes()),ssid(),ip().c_str());return true;}
  if(action=="LIST"){for(int s=1;s<=100;++s){const auto&m=meta[s];if(!m.valid)continue;char title[193]={};for(size_t j=0;j<strlen(m.title);++j)sprintf(title+j*2,"%02x",uint8_t(m.title[j]));Serial.printf("LIB_ITEM slot=%d bytes=%u stored=%u notes=%u duration_ms=%u audio=%d title_hex=%s\n",s,unsigned(m.bytes),unsigned(m.stored),unsigned(m.notes),unsigned(m.duration),SPIFFS.exists(audioPath(s))?1:0,title);}Serial.printf("OK LIB LIST count=%d\n",cachedCount);return true;}
  if(action=="STATE"){writeUsbCooperatively(String("LIB_STATE ")+compactState()+"\nOK LIB STATE\n");return true;}
  if(action=="SNAP"){
   refreshIdlePositions();String line="LIB_SNAP3 "+String(millis())+" "+String(positionSampleMs[0])+" "+String(running?1:0)+" "+String(initializing?1:0)+" "+String(mask)+" "+String(playedEventCount)+" "+String(count)+" "+String(elapsed())+" "+String(positionValidMask)+" "+String(patternSequence.step)+" "+String(patternSequence.total)+" "+String(patternRunning&&patternSequence.fastest()?1:0);
-  for(int s=0;s<6;++s)line+=" "+String(actual[s]);for(int s=0;s<6;++s)line+=" "+String(poseTargets[s]);for(int s=0;s<6;++s)line+=" "+String(appliedLimit[s]);
-  for(int s=0;s<6;++s)line+=" "+String(actualSpeed[s]);for(int s=0;s<6;++s)line+=" "+String(actualMoving[s]);
+  for(int s=0;s<glove::SLOT_COUNT;++s)line+=" "+String(actual[s]);for(int s=0;s<glove::SLOT_COUNT;++s)line+=" "+String(poseTargets[s]);for(int s=0;s<glove::SLOT_COUNT;++s)line+=" "+String(appliedLimit[s]);
+  for(int s=0;s<glove::SLOT_COUNT;++s)line+=" "+String(actualSpeed[s]);for(int s=0;s<glove::SLOT_COUNT;++s)line+=" "+String(actualMoving[s]);
   writeUsbCooperatively(line+"\nOK LIB SNAP\n");return true;
  }
  if(action=="PORTAL"){printPortalStatus();return true;}
@@ -720,7 +795,7 @@ bool command(int n,char**t){
   else if(action=="DELETE"&&n==3&&integer(t[2],1,100,slot))ok=deleteScore(slot);
   else if(action=="PLAY"&&(n>=5&&n<=7)&&integer(t[2],1,100,slot)&&integer(t[3],50,1000,a)&&integer(t[4],1,100,b)){long resistance=100,from=0;if((n==5||integer(t[5],0,100,resistance))&&(n<7||integer(t[6],0,86400000,from)))ok=startPlay(slot,a,b,"usb",resistance,uint32_t(from));}
   else if(action=="TEMPO"&&n==3&&integer(t[2],50,1000,a))ok=changeTempo(a,"usb");
-  else if(action=="TRAIN"&&n==5&&integer(t[2],0,31,slot)&&integer(t[3],0,100,a)&&integer(t[4],1,100,b))ok=train(slot,a,b,"usb");
+  else if(action=="TRAIN"&&n==5&&integer(t[2],0,glove::ALL_MASK,slot)&&integer(t[3],0,100,a)&&integer(t[4],1,100,b))ok=train(slot,a,b,"usb");
   else if(action=="PATTERN"&&n==7&&integer(t[2],0,2,slot)&&integer(t[3],1,20,a)&&integer(t[4],0,1000,b)&&integer(t[5],1,100,c)&&integer(t[6],0,100,d))ok=startPattern(slot,a,b,c,d,"usb");
   else if(action=="READ"&&n==3&&integer(t[2],1,100,slot))ok=readScoreUsb(slot);
   else failure="usage_or_busy";

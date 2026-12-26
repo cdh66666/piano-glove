@@ -23,25 +23,26 @@ public:
  String&operator+=(const String&other){value+=other.value;return *this;}size_t length()const{return value.size();}void remove(size_t from){value.resize(from);}const char*c_str()const{return value.c_str();}
 };
 String escape(String s){return s;}String state(){return "{\"active\":false}";}
-bool ready=true,running=false,exclusiveBusy=false,incoming=false,offhandTestMode=false;int uploadSlot=0;uint8_t recoveryMask=0,positionValidMask=63;
+bool ready=true,running=false,exclusiveBusy=false,incoming=false,offhandTestMode=false;int uploadSlot=0;uint8_t recoveryMask=0,positionValidMask=31;
 String controller="page-a",lastStopReason="none";uint32_t lastStopAt=0,lastPrepareMs=0,lastPoseMs=0;
 namespace scs{enum class Family{STS,SCS};struct Profile{Family family=Family::STS;}pf;const Profile&profile(){return pf;}}
 namespace glove{
  bool cal=true,supported=true,other=false;
- struct Slot{int id;bool valid=true;}slots[6];const Slot&slot(int s){return slots[s];}
+ enum Dir{DIR_PRESS_MAX,DIR_PRESS_MIN};struct Slot{int id;bool valid=true;Dir dir=DIR_PRESS_MIN;}slots[5];const Slot&slot(int s){return slots[s];}
  bool calibrated(){return cal;}bool motionCalibrationSupported(){return supported;}bool autoActive(){return other;}bool mountActive(){return false;}bool benchActive(){return false;}bool rateActive(){return false;}bool sweepActive(){return false;}
 }
 bool calibrationValid(int s){return glove::slots[s].valid;}
 ''' + status + r'''
 int main(){
- for(int i=0;i<6;++i)glove::slots[i].id=i+1;
+ for(int i=0;i<5;++i)glove::slots[i].id=i+1;
  std::cout<<statusJson().c_str()<<"\n";
- positionValidMask=0;std::cout<<statusJson().c_str()<<"\n";positionValidMask=63;
+ positionValidMask=0;std::cout<<statusJson().c_str()<<"\n";positionValidMask=31;
  glove::cal=false;std::cout<<statusJson().c_str()<<"\n";glove::cal=true;
  glove::slots[2].id=6;std::cout<<statusJson().c_str()<<"\n";glove::slots[2].id=3;
  glove::other=true;std::cout<<statusJson().c_str()<<"\n";glove::other=false;
  incoming=true;uploadSlot=1;std::cout<<statusJson().c_str()<<"\n";incoming=false;uploadSlot=0;
  ready=false;std::cout<<statusJson().c_str()<<"\n";ready=true;
+ glove::slots[0].dir=glove::DIR_PRESS_MAX;
  scs::pf.family=scs::Family::SCS;std::cout<<statusJson().c_str()<<"\n";
 }
 ''',encoding='utf-8')
@@ -57,7 +58,11 @@ for state in states:
     assert state['software_ready'] is True
     assert state['upload_protocol']=='chunks-v1' and state['upload_chunk_max']==384
     assert state['controller_id']=='page-a'
-    assert state['piano_ids']==[2,3,4,5,6] and state['thumb_pose_id']==1
+    assert state['axes']==5 and state['first_id']==1
+    assert state['piano_ids']==[1,2,3,4,5] and 'thumb_pose_id' not in state
+    assert state['direction_source']=='calibration'
+assert states[0]['press_directions']==['min']*5
+assert states[-1]['press_directions']==['max']+['min']*4
 assert states[0]['motion_ready'] and states[0]['storage_ready'] and states[0]['readiness_error']=='none'
 assert not states[1]['motion_ready'] and states[1]['readiness_error']=='position_feedback_lost'
 for i in (2,3):

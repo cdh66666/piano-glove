@@ -13,6 +13,26 @@ test('fixed console never reconnects to another board when its USB is missing',a
 const paintSource=source.slice(source.indexOf('function paint('),source.indexOf('async function identifyOnce('));
 test('closing flash progress keeps header progress clickable; verified state unlocks port selector',()=>{const nodes=new Map();const q=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='demoPort'?'COM3':'',classList:{toggle(){}}});return nodes.get(id);};const c={q,bridge:{connected:false,fixed:'COM3'},firmware:{busy:true,progress:40,phase:'write'},S:{info:{}},busy:()=>c.firmware.busy,active:()=>false,switching:false,attemptedIdentity:null,lastIdentity:'',notice(){},error:''};vm.createContext(c);vm.runInContext(paintSource,c);c.paint();assert.match(q('demoConnection').textContent,/40%/);assert.equal(q('demoConnection').disabled,false);assert.equal(q('demoPort').disabled,true);c.firmware={busy:false,verified:true,state:'verified'};c.bridge.connected=true;c.bridge.port='COM3';c.S.info={ver:'2.2.4',profile:'STS'};c.paint();assert.equal(q('demoPort').disabled,false);assert.equal(q('demoFlash').disabled,false);assert.match(q('demoConnection').textContent,/COM3/);});
 test('paused bridge is not reclaimed by page auto reconnect',async()=>{const s=reconnectSetup();await s.c.autoReconnect({connected:false,paused:true,fixed:'COM4',ports:[{device:'COM4',candidate:true}]});assert.equal(s.calls.length,0);});
-const connectSource=source.slice(source.indexOf('async function connect('),source.indexOf("q('demoConnection').onclick"));
+const rangeStart=source.indexOf('const rangePage=');
+const connectSource=source.slice(source.indexOf('async function connect('),rangeStart);
+const rangeSource=source.slice(rangeStart,source.indexOf("q('demoConnection').onclick"));
+test('five-axis calibration page requires idle state and never starts a connection or motion',()=>{
+ let button,active=false,busy=false;
+ const notice={},location={href:'/existing'};
+ const nodes={demoTabs:{prepend:b=>{button=b;}},demoNotice:notice};
+ const context={document:{createElement:tag=>{assert.equal(tag,'button');return {};}},
+  q:id=>nodes[id],active:()=>active,busy:()=>busy,location};
+ vm.runInNewContext(rangeSource,context);
+ assert.equal(button.id,'fiveRangePage');
+ for(const [playing,working] of [[true,false],[false,true],[true,true]]){
+  active=playing;busy=working;notice.textContent='';
+  button.onclick();
+  assert.equal(location.href,'/existing');
+  assert.match(notice.textContent,/请先停止/);
+ }
+ active=busy=false;
+ button.onclick();
+ assert.equal(location.href,'/five-range.html');
+});
 test('selecting a peer device opens its console without repeated connect',async()=>{let destination;const c={busy:()=>false,active:()=>false,switching:false,error:'',paint(){},q:()=>({value:'COM27'}),api:async()=>({ok:true,redirect:'http://127.0.0.1:8124/web_piano_glove.html?simple=1'}),location:{assign:url=>destination=url},notice(){},refresh:()=>{throw Error('must navigate before refresh');}};vm.createContext(c);vm.runInContext(connectSource,c);await c.connect();assert.equal(destination,'http://127.0.0.1:8124/web_piano_glove.html?simple=1#play');assert.equal(c.switching,false);});
 test('manual target survives polling while stopping active task',async()=>{let selected='COM3',sent;const c={busy:()=>false,active:()=>true,switching:false,error:'',paint(){},q:()=>({value:selected}),window:{deliveryDemoStop:async()=>{selected='COM27';}},api:async(p,b)=>{sent=b.port;return {ok:true};},notice(){},refresh:async()=>{}};vm.createContext(c);vm.runInContext(connectSource,c);await c.connect();assert.equal(sent,'COM3');});

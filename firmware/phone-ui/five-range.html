@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>手套热点 · 五指校准</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;color:#173756;background:#f2f6fa;max-width:680px;margin:auto;padding:16px}header,section,footer,div{display:flex;gap:10px;align-items:center;justify-content:space-between}a{color:#145699}h1{font-size:22px;margin:0}p{font-size:14px}article,footer{padding:12px;margin:10px 0;border-radius:14px;background:white}div{margin-top:8px}button{cursor:pointer;border:0;padding:12px 4px;border-radius:9px;font:inherit;color:#125596;background:#e6f1ff;flex:1}button:disabled{opacity:.48}section span{font-size:14px}article.done{border-left:4px solid #008875}footer{position:sticky;bottom:4px;box-shadow:0 2px 16px #24466719;flex-wrap:wrap}#save{background:#115aab;color:white}#note{width:100%;font-size:14px;color:#963800}small{display:block}button:active{background:#c0dbf2}
+</style>
+<header><h1>五指行程校准</h1><a href="/">回到首页</a></header>
+<p>保持连接手套热点，关闭其他控制页。手动抬起一指，保持并点「记抬起」，再舒适弯曲并点「记按下」。等数字出现再松开。遇阻停下，不要硬扳。</p>
+<small id="status">读取主控中…</small><main></main>
+<footer><b id="count">0 / 5</b><button id="clear">重采</button><button id="save" disabled>保存到手套</button><span role="status" id="note">未采集。浅色参考值为原记录，单位为编码器计数。</span></footer>
+<script>
+const $=id=>document.getElementById(id),names=['拇指','食指','中指','无名指','小指'],keys=['release','press'],labels=['记抬起','记按下'],controller='cal'+Date.now().toString(36);
+let samples=names.map(()=>({})),state=null,job=false,waiting=null,saved=false,range=null;
+function complete(s){return Number.isInteger(s.release)&&Number.isInteger(s.press)&&s.release!==s.press}
+function paint(){
+ let n=0;
+ names.forEach((name,i)=>{
+ const el=document.querySelectorAll('article')[i],f=state?.feedback[i],s=samples[i],done=complete(s);
+ if(done)n++;
+ el.classList.toggle('done',done);
+ el.querySelector('.now').textContent=f?.position_valid?'当前 '+f.position:'未读到';
+ el.querySelector('.span').textContent=done?'行程 '+Math.abs(s.press-s.release)+(s.press>s.release?' ↑':' ↓'):s.press!=null&&s.release!=null?'两端重合':'待记录';
+ el.querySelector('small').textContent=f?.valid?'原记录　抬起 '+f.release+'　按下 '+f.press:'';
+ keys.forEach((k,j)=>{const b=el.querySelectorAll('button')[j];b.disabled=job||saved||!state?.can_save||!f?.position_valid;b.textContent=labels[j]+' · '+(s[k]??'—')})
+ });
+ $('status').textContent=state?('手套热点 · '+state.feedback.filter(f=>f.position_valid).length+'/5 在线 · '+(state.can_save?'已解除使能':'请检查反馈、扭矩和当前任务')):'未收到有效反馈，请检查热点';
+ $('count').textContent=n+' / 5';$('clear').disabled=job;$('save').disabled=job||saved||n!==5||!state?.can_save
+}
+async function request(data){
+ const r=await fetch('/api/calibration'+(data?'/save':''),{method:data?'POST':'GET',headers:{'X-Piano-Controller':controller},body:data,cache:'no-store',signal:AbortSignal.timeout(6500)});
+ const v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'主控未确认');return v
+}
+async function refresh(){
+ const v=await request();
+ if(v.axes!==5||v.first_id!==1||v.feedback?.length!==5||!v.feedback.every((f,i)=>f.id===i+1))throw Error('五指编号不匹配');
+ if(range!==null&&range!==v.encoder_range)throw Error('量程已变，请刷新');
+ range=v.encoder_range;state=v
+}
+function reset(){samples=names.map(()=>({}));saved=false}
+async function poll(){
+ if(job||waiting||document.hidden)return;
+ waiting=refresh().catch(e=>{state=null;reset();$('note').textContent='反馈中断，请重新采集。'}).finally(()=>{waiting=null;paint()});await waiting
+}
+async function action(fn){
+ if(job)return;job=true;paint();
+ try{if(waiting)await waiting;await refresh();if(!state.can_save)throw Error('请确认五台在线且未使能');await fn()}
+ catch(e){$('note').textContent='操作未确认 · '+e.message;state=null}
+ finally{job=false;paint()}
+}
+names.forEach((name,i)=>{
+ const el=document.createElement('article');el.innerHTML='<section><b>'+name+' · '+(i+1)+'</b><span class="now"></span><span class="span"></span></section><small style="color:#526c83"></small><div><button></button><button></button></div>';
+ el.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>action(async()=>{
+ const f=state.feedback[i];if(!f.position_valid||!Number.isInteger(f.position))throw Error('当前位置无效');
+ samples[i][keys[j]]=f.position;$('note').textContent=name+'已'+labels[j]+' '+f.position+'。箭头表示按下时读数增减。'
+ }));document.querySelector('main').append(el)
+});
+$('clear').onclick=()=>{reset();paint();$('note').textContent='本页已清空。手套中的记录保留。'};
+$('save').onclick=()=>{if(!confirm('以这五组抬起和按下位置覆盖手套原记录？'))return;action(async()=>{
+ if(!samples.every(complete))throw Error('请补齐端点');
+ const body=new URLSearchParams();samples.forEach((s,i)=>keys.forEach(k=>body.set(k+(i+1),s[k])));
+ await request(body);await refresh();
+ if(!state.calibrated||!state.feedback.every((f,i)=>f.valid&&keys.every(k=>f[k]===samples[i][k])))throw Error('保存回读不一致，请核对');
+ saved=true;$('note').textContent='已保存，五指十个端点回读一致。'
+})};
+paint();poll();setInterval(poll,1100)
+</script></html>

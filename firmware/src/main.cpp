@@ -1,14 +1,8 @@
 #include "cal_circle.h"
 // 钢琴手套 · 主控固件（自研 PIANO_GLOVE_2）
 //
-// 设计目标：
-//   1. 与原厂 PIANO_GLOVE_1 的文本协议**逐命令兼容** —— host/web_piano_glove.html
-//      和 host/glove_fw.py 不用改一行就能用
-//   2. 拿掉原厂每条命令固定约 103 ms 的等待窗口（它把吞吐锁在 9.9 条/秒，
-//      而 6 指 6 Hz 需要 72 条/秒）
-//   3. 补上原厂没有的板载扫频命令 SWEEP（行程百分比 + 频率 + 时长）
-//   4. ENROLL 改成真正可用的状态机：总线必须被清空才允许插下一个舵机，
-//      不再出现 assign_log.txt 里那种 "总线上还有 [1] —— 请把它拔下来" 的死循环
+// Five-key protocol: INFO advertises axes=5, first_id=1.
+// Enrollment requires explicit ENROLL START / RESUME; boot never assigns IDs.
 
 #include <Arduino.h>
 #include <stdarg.h>
@@ -20,7 +14,7 @@
 #include "device_library.h"
 
 #define FW_ID  "PIANO_GLOVE_2"
-#define FW_VER "2.2.5-r33.0"
+#define FW_VER "2.2.5-r36.0"
 // 2.2.0: 型号 / 位置量程改成**从舵机读回来**（STS3032 + SC09 双适配）；
 //        新增 POSALL 一帧读回全部槽位位置（演奏闭环的心跳）。
 // 2.1.2: 静止位改回「松开端」（原来被设成量程中点，按压只有半个行程）
@@ -79,11 +73,9 @@ static uint32_t g_rxDrop;
 
 static EnrollFlow g_enrollFlow;
 static bool g_enroll=false;
-static bool g_enrollAutomaticBoot=false;
 static bool g_enrollResume=false;
 static uint8_t g_enrollResumeStable=0;
 static uint32_t g_enrollResumePrevious=0xffffffff,g_enrollResumeRequired=0;
-static uint8_t g_enrollBootReadyStable=0;
 static void probeAndReport(uint8_t id);
 static uint8_t g_enrollNext=1;
 static const char *g_enrollPhase="OFF";
@@ -103,30 +95,30 @@ static scs::Family g_enrollFamily=scs::Family::UNKNOWN;
 static void enrollSync(){g_enroll=g_enrollFlow.active();g_enrollNext=g_enrollFlow.next;g_enrollPhase=g_enrollResume?"RECOVER_SCAN":g_enrollFlow.name();}
 static void enrollStop(){
   const uint32_t restore=g_enrollLockedBaud?g_enrollLockedBaud:(g_enroll?g_enrollStartBaud:scs::busBaud());
-  g_enrollResume=false;g_enrollFlow.stop();enrollSync();g_enrollAutomaticBoot=false;g_enrollBootReadyStable=0;
+  g_enrollResume=false;g_enrollFlow.stop();enrollSync();
   scs::setBusBaud(restore);
   glove::safe();g_enrollScanId=1;g_enrollSeen=0;g_enrollBaudIndex=0;g_enrollLockedScans=0;
 }
-static bool enrollStart(bool automaticBoot=false){
+static bool enrollStart(){
  if(g_enroll)return false;
  enrollStop();
  g_enrollReason="none";g_enrollStep="scanning";g_enrollModelRaw=-1;g_enrollMaxRaw=-1;
  g_enrollStartBaud=scs::busBaud();
  g_enrollLockedBaud=0;g_enrollModel=0;g_enrollFamily=scs::Family::UNKNOWN;g_enrollFoundBaud=0;
- g_enrollFlow.start();enrollSync();g_enrollAutomaticBoot=automaticBoot;return true;
+ g_enrollFlow.start();enrollSync();return true;
 }
 static void enrollResumeStart(){
  // setMap persists each accepted address. Reuse that record across reboot,
  // including the ID-write -> readback interruption window, without erasing it.
  uint32_t required=0;
- for(uint8_t s=0;s<6;++s)if(glove::slot(s).id==20-s)required|=1ul<<(20-s);
+ for(uint8_t s=0;s<glove::SLOT_COUNT;++s)if(glove::slot(s).id==20-s)required|=1ul<<(20-s);
  enrollStop();enrollStart();
  g_enrollResumeRequired=required;g_enrollResumePrevious=0xffffffff;g_enrollResumeStable=0;
  g_enrollResume=true;g_enrollStep="resume_scan";enrollSync();
 }
 static uint8_t freshFixedDevices(){
  uint8_t live=0;
- for(uint8_t id=1;id<=6;++id){
+ for(uint8_t id=1;id<=glove::SLOT_COUNT;++id){
   scs::Feedback fb;
   if(scs::ping(id,8)&&!scs::lastError()&&scs::readFeedback(id,fb,8)&&!scs::lastError()&&fb.ok&&fb.pos>=0&&fb.pos<=scs::profile().range)live|=uint8_t(1u<<(id-1));
  }
@@ -138,8 +130,8 @@ static void bootCheckEnrollment(){
  g_bootEnrollmentChecked=true;
  // Fresh fixed-address reads, independent of saved mapping and cached onlineMask.
  const uint8_t live=freshFixedDevices();
- if(live!=0x3F)enrollStart(true);
- sayf("BOOT DEVICES live_mask=0x%02X ready=%d enrollment=%s motion=0",live,live==0x3F,g_enrollPhase);
+ // Probe only. A missing or delayed servo is never permission to change its ID.
+ sayf("BOOT DEVICES live_mask=0x%02X ready=%d enrollment=%s motion=0",live,live==glove::ALL_MASK,g_enrollPhase);
 }
 static bool enrollRead(uint8_t id,uint8_t addr,uint8_t len,uint8_t *out){
  for(uint8_t attempt=0;attempt<3;++attempt){
@@ -284,19 +276,6 @@ static void enrollTick(uint32_t now){
    }
    g_enrollSeen=0;g_enrollFoundBaud=0;return;
   }
-  // Main USB may boot before the separately powered servo bus. Only automatic
-  // boot preparation can accept an already complete bus without renumbering.
-  if(g_enrollAutomaticBoot&&g_enrollFlow.count==0&&(before==EnrollFlow::WAIT_EMPTY||before==EnrollFlow::WAIT_FIRST)){
-    g_enrollBootReadyStable=g_enrollSeen==0x7E?g_enrollBootReadyStable+1:0;
-    if(g_enrollBootReadyStable>=2){
-      const uint32_t liveBaud=g_enrollFoundBaud?g_enrollFoundBaud:scs::busBaud();
-      scs::setBusBaud(liveBaud);probeAndReport(1);
-      if(freshFixedDevices()!=0x3F){g_enrollBootReadyStable=0;g_enrollSeen=0;g_enrollFoundBaud=0;return;}
-      enrollStop();scs::setBusBaud(liveBaud);
-      sayf("ENROLL READY active=0 count=6 phase=OFF boot_auto=1 motion=0");return;
-    }
-    if(g_enrollSeen==0x7E){g_enrollSeen=0;g_enrollFoundBaud=0;return;} // Await second complete scan; do not classify six additions as conflict.
-  }
   const char *previousScanReason=g_enrollFlow.reason;
   const bool rename=g_enrollFlow.observe(g_enrollSeen,millis());
   if(!strcmp(g_enrollFlow.reason,"none")&&!strcmp(g_enrollReason,"expected_missing_retry")){g_enrollReason="none";g_enrollStep="scanning";}
@@ -379,7 +358,7 @@ static void probeAndReport(uint8_t id) {
 
 static void cmdInfo() {
   const scs::Profile &pf = scs::profile();
-  sayf("OK INFO fw=%s profile=%s range=%u probed=%d ap=%s ip=%s ap_ready=%d software_protocol=1 "
+  sayf("OK INFO fw=%s profile=%s range=%u probed=%d ap=%s ip=%s ap_ready=%d software_protocol=1 axes=5 first_id=1 "
        "calibrated=%d armed=%d auto_active=%d enroll_active=%d enroll_next=%d enroll_temp=20 "
        "enroll_phase=%s enroll_flow=3 enroll_resume=1 enroll_fix=20261021 online=%d sweep=%d ver=%s bench_group=1 bench_feedback=1 bench_sts=1 bench_keep=1 bench_fullstroke=1 cal_origin=1 bench_acc=0 motion_speed_unit=counts_per_s bench_speed_min=%d bench_speed_max=%d bench_default_speed=%d motion_speed_default=%d motion_speed_max=%d motion_tolerance=%d motion_inset=%d mount_target=%d mount_speed=%d origin_epoch=%lu software_perf=r29 software_speed=native_max software_inset=0 score_arrival_wait=0 fastest_feedback_turn=1 fastest_turn=native_motion_end",
        FW_ID, scs::familyName(pf.family), (unsigned)pf.range, pf.probed ? 1 : 0,
@@ -402,11 +381,11 @@ static void cmdStatusAll() {
 }
 
 static void cmdAuto() {
-  sayf("AUTO_BEGIN ids=1-6 attempts=3");
-  bool     present[7] = {false};
+  sayf("AUTO_BEGIN ids=1-5 attempts=3");
+  bool     present[glove::SLOT_COUNT + 1] = {false};
   uint8_t  ids[8];
   int      nid = 0;
-  for (uint8_t id = 1; id <= 6; ++id) {
+  for (uint8_t id = 1; id <= glove::SLOT_COUNT; ++id) {
     present[id] = scs::ping(id);
     if (present[id]) ids[nid++] = id;
     /* type 不再写死 "STS"：那是在没探测之前就替舵机认了名。
@@ -425,17 +404,17 @@ static void cmdAuto() {
   }
   {
     int k = 0;
-    for (uint8_t id = 1; id <= 6; ++id)
+    for (uint8_t id = 1; id <= glove::SLOT_COUNT; ++id)
       if (!present[id]) k += snprintf(missList + k, sizeof(missList) - k, "%s%u", k ? "," : "", (unsigned)id);
     if (!k) snprintf(missList, sizeof(missList), "none");
   }
   sayf("AUTO_PROFILE name=%s found=%d ids=%s missing=%s unstable=none",
        scs::familyName(scs::profile().family), nid, idList, missList);
   sayf("AUTO_RESULT profile=%s found=%d ready=%d action=%s",
-       scs::familyName(scs::profile().family), nid, (nid == 6) ? 1 : 0,
-       (nid == 6) ? "none" : "check_power_wiring_unique_ids_or_protocol");
+       scs::familyName(scs::profile().family), nid, (nid == glove::SLOT_COUNT) ? 1 : 0,
+       (nid == glove::SLOT_COUNT) ? "none" : "check_power_wiring_unique_ids_or_protocol");
   okf("AUTO profile=%s ready=%d range=%u", scs::familyName(scs::profile().family),
-      (nid == 6) ? 1 : 0, (unsigned)scs::profile().range);
+      (nid == glove::SLOT_COUNT) ? 1 : 0, (unsigned)scs::profile().range);
 }
 
 static void cmdCal(const int n, char **t) {
@@ -458,7 +437,7 @@ static void cmdCal(const int n, char **t) {
     // 把采样**轨迹**吐出来（直方图），只报非零桶：`bin:count` 空格分隔。
     // 存在的意义：min/max 里看不出采样被污染，轨迹里一眼就能看出
     // "主流分布在哪、哪些是孤零零的离群桶"。
-    const int only = (n >= 3) ? atoi(t[2]) : -1;        // -1 = 全部 6 个槽
+    const int only = (n >= 3) ? atoi(t[2]) : -1;        // -1 = 全部 5 个槽
     const int bins = glove::autoHistBins();
     for (int s = 0; s < glove::SLOT_COUNT; ++s) {
       if (only >= 0 && s != only) continue;
@@ -582,20 +561,23 @@ static void cmdCal(const int n, char **t) {
   errf("CAL subcommand_unknown");
 }
 
-// 槽位选择参数：0 / all = 全部 6 个；0x3F = 位掩码；1..6 = 单个槽位（1 起）。
+// 槽位选择参数：0 / all = 全部 5 个；0x1F = 位掩码；1..5 = 单个槽位（1 起）。
 // 返回 0 表示参数非法或没选中任何槽位 —— 调用方据此报错。
 static uint8_t parseMask(const char *a) {
   uint8_t mask = 0;
   if (strcasecmp(a, "all") == 0 || strcmp(a, "0") == 0) {
-    mask = 0x3F;
+    mask = glove::ALL_MASK;
   } else if (a[0] == '0' && (a[1] == 'x' || a[1] == 'X')) {
-    mask = (uint8_t)strtol(a + 2, nullptr, 16);
+    char *end = nullptr;
+    const unsigned long requested = strtoul(a+2, &end, 16);
+    if (!end || *end || requested > glove::ALL_MASK) return 0;
+    mask = uint8_t(requested);
   } else {
     const int s = atoi(a);
     if (s < 1 || s > (int)glove::SLOT_COUNT) return 0;
     mask = (uint8_t)(1 << (s - 1));
   }
-  return (uint8_t)(mask & 0x3F);
+  return (uint8_t)(mask & glove::ALL_MASK);
 }
 
 static void cmdSweep(const int n, char **t) {
@@ -615,7 +597,7 @@ static void cmdSweep(const int n, char **t) {
     return;
   }
 
-  // 1) 参与的槽位：0/all = 全部；1..6 = 单槽（1 起）；0x3F = 位掩码
+  // 1) 参与的槽位：0/all = 全部；1..5 = 单槽（1 起）；0x1F = 位掩码
   const uint8_t mask = parseMask(t[1]);
   if (!mask) {
     errf("SWEEP bad_slot");
@@ -663,7 +645,7 @@ static void cmdSweep(const int n, char **t) {
 // ⚠️ 为什么必须分两种：编号向导每轮插上来的都是**出厂新舵机，出厂号全是 1**。
 //    第 2 轮发 SETID 1 2 时，如果按"修号"语义走 remapId(1,2)，
 //    就会把第 1 轮已经填好的槽位 0（它也存着 1）一起改成 2 ——
-//    6 轮跑完得到 [2,2,3,4,5,6]，槽位 0 和 1 指向同一块舵机，
+//    5 轮跑完得到 [2,2,3,4,5]，槽位 0 和 1 指向同一块舵机，
 //    1 号那块永远不动，而界面显示"编号全部完成"。（这个坑踩过）
 static void cmdSetId(const int n, char **t) {
   if (n < 4 || strcasecmp(t[3], "CONFIRM") != 0) {
@@ -703,7 +685,7 @@ static void cmdSetId(const int n, char **t) {
 }
 
 static bool servoDiag(uint8_t id){
- if(id<1||id>6||(scs::profile().family!=scs::Family::SCS&&scs::profile().family!=scs::Family::STS)){errf("DIAG verified_family_id1to6_required");return false;}
+ if(id<1||id>glove::SLOT_COUNT||(scs::profile().family!=scs::Family::SCS&&scs::profile().family!=scs::Family::STS)){errf("DIAG verified_family_id1to5_required");return false;}
  uint8_t d[67]={};
  for(uint8_t start=0;start<67;start+=16){
   const uint8_t n=start+16<=67?16:67-start;
@@ -749,17 +731,15 @@ static void cmdLine(char *raw) {
   for (char *q = v; *q; ++q) *q = (char)toupper((unsigned char)*q);
 
   if(!strcmp(v,"SAFE")||!strcmp(v,"DISARM"))library::stop("external_stop");
+  // Do not let another producer replace a bounded lift or an active RATE target.
+  if(glove::rateActive()&&strcmp(v,"RATE")&&strcmp(v,"SAFE")&&strcmp(v,"DISARM")&&
+     strcmp(v,"INFO")&&strcmp(v,"STATUS")&&strcmp(v,"STATUS_ALL")&&strcmp(v,"POSALL")&&
+     strcmp(v,"BUSINFO")&&strcmp(v,"DIAG")&&strcmp(v,"LIB")&&strcmp(v,"STANDBY")&&
+     (strcmp(v,"ARM")||n!=2||strcasecmp(t[1],"CHECK"))){
+    errf("RATE active_STOP_first");return;
+  }
   if(!strcmp(v,"LIB")){
-    // Boot-time discovery waits indefinitely while servo power is off. Score
-    // files live in SPIFFS, so listing/reading/uploading/deleting stays
-    // available then; anything that moves or changes servo state does not,
-    // and a user-started enrollment still owns the device exclusively.
-    if(g_enroll){
-      const char*a=n>=2?t[1]:"INFO";bool files=false;
-      static const char*const kBootWaitFiles[]={"INFO","LIST","PORTAL","KEEP","ABORT","BEGIN","CHUNK","COMMIT","DELETE","READ"};
-      if(g_enrollAutomaticBoot)for(const char*k:kBootWaitFiles)if(!strcmp(a,k)){files=true;break;}
-      if(!files){errf("LIB enrollment_active");return;}
-    }
+    if(g_enroll){errf("LIB enrollment_active");return;}
     library::command(n,t);return;
   }
   if(library::active()&&strcmp(v,"INFO")&&strcmp(v,"STATUS")&&strcmp(v,"STATUS_ALL")&&strcmp(v,"POSALL")&&strcmp(v,"SAFE")&&strcmp(v,"DISARM")&&strcmp(v,"BUSINFO")){errf("LIB active_STOP_first");return;}
@@ -783,20 +763,20 @@ static void cmdLine(char *raw) {
     if(!strcasecmp(action,"KEEP")){if(!glove::mountKeep()){errf("MOUNT inactive reason=%s",glove::mountReason());return;}okf("MOUNT KEEP active=1 watchdog_ms=3000");return;}
     if(!strcasecmp(action,"STOP")){if(!glove::mountStop()){errf("MOUNT STOP active=0 release_unverified");return;}okf("MOUNT STOP active=0 torque=off verified=1");return;}
     if(!strcasecmp(action,"STATUS")){
-      for(int id=1;id<=6;++id)sayf("MOUNT_SLOT id=%d pos=%d ready=%d",id,glove::mountPosition(id),(glove::mountReadyMask()>>(id-1))&1);
-      okf("MOUNT STATUS active=%d target=%d profile=%s tolerance=%d ready_mask=0x%02X ready=%d reason=%s",glove::mountActive(),glove::mountTarget(),scs::familyName(scs::profile().family),scs::posTol(),glove::mountReadyMask(),glove::mountActive()&&glove::mountReadyMask()==0x3F,glove::mountReason());return;
+      for(int id=1;id<=glove::SLOT_COUNT;++id)sayf("MOUNT_SLOT id=%d pos=%d ready=%d",id,glove::mountPosition(id),(glove::mountReadyMask()>>(id-1))&1);
+      okf("MOUNT STATUS active=%d target=%d profile=%s tolerance=%d ready_mask=0x%02X ready=%d reason=%s",glove::mountActive(),glove::mountTarget(),scs::familyName(scs::profile().family),scs::posTol(),glove::mountReadyMask(),glove::mountActive()&&glove::mountReadyMask()==glove::ALL_MASK,glove::mountReason());return;
     }
     errf("MOUNT usage_START_KEEP_STOP_STATUS");return;
   }
-  if(!strcmp(v,"DIAG")){if(n!=2){errf("DIAG usage_id1to6");return;}const int id=atoi(t[1]);if(id<1||id>6){errf("DIAG id_outside1to6");return;}servoDiag(id);return;}
+  if(!strcmp(v,"DIAG")){if(n!=2){errf("DIAG usage_id1to5");return;}const int id=atoi(t[1]);if(id<1||id>glove::SLOT_COUNT){errf("DIAG id_outside1to5");return;}servoDiag(id);return;}
   if(!strcmp(v,"BENCH")){
     if(n==2&&!strcasecmp(t[1],"KEEP")){if(!glove::benchKeep()){errf("BENCH KEEP inactive_or_expired");return;}okf("BENCH KEEP active=1 armed=1 cutoff_ms=1200");return;}
     if(n>=2&&!strcasecmp(t[1],"GROUP")){
-      if(n!=10){glove::safe();errf("BENCH GROUP usage_mask_p1_p2_p3_p4_p5_p6_speed");return;}
+      if(n!=glove::SLOT_COUNT+4){glove::safe();errf("BENCH GROUP usage_mask_p1_p2_p3_p4_p5_speed");return;}
       char *end=nullptr;const unsigned long mask=strtoul(t[2],&end,0);
-      if(!end||*end||!mask||mask>0x3F){glove::safe();errf("BENCH GROUP mask_outside1to63");return;}
-      uint16_t positions[6];for(int id=0;id<6;++id){const long pos=strtol(t[id+3],&end,10);if(!end||*end||pos<0||pos>scs::profile().range){glove::safe();errf("BENCH GROUP target_outside_bounds id=%d",id+1);return;}positions[id]=uint16_t(pos);}
-      const long speed=strtol(t[9],&end,10);if(!end||*end||speed<0||(scs::profile().family==scs::Family::SCS?(speed<50||speed>1000):speed>32767)){glove::safe();errf("BENCH GROUP speed_outside_profile_bounds");return;}
+      if(!end||*end||!mask||mask>glove::ALL_MASK){glove::safe();errf("BENCH GROUP mask_outside1to31");return;}
+      uint16_t positions[glove::SLOT_COUNT];for(int id=0;id<glove::SLOT_COUNT;++id){const long pos=strtol(t[id+3],&end,10);if(!end||*end||pos<0||pos>scs::profile().range){glove::safe();errf("BENCH GROUP target_outside_bounds id=%d",id+1);return;}positions[id]=uint16_t(pos);}
+      const long speed=strtol(t[glove::SLOT_COUNT+3],&end,10);if(!end||*end||speed<0||(scs::profile().family==scs::Family::SCS?(speed<50||speed>1000):speed>32767)){glove::safe();errf("BENCH GROUP speed_outside_profile_bounds");return;}
       if(!glove::benchGroup(uint8_t(mask),positions,uint16_t(speed))){errf("BENCH GROUP %s",glove::benchFailure());return;}
       glove::benchTick();
       if(!glove::armed()||!glove::benchActive()){errf("BENCH GROUP deadline");return;}
@@ -804,7 +784,7 @@ static void cmdLine(char *raw) {
     }
     if(n!=5||strcasecmp(t[1],"MOVE")){errf("BENCH usage_MOVE_id_position_speed");return;}
     const int id=atoi(t[2]),pos=atoi(t[3]),speed=atoi(t[4]);
-    if(id<1||id>6||pos<0||pos>scs::profile().range||speed<0||(scs::profile().family==scs::Family::SCS?(speed<50||speed>1000):speed>32767)){errf("BENCH input_outside_bounds");return;}
+    if(id<1||id>glove::SLOT_COUNT||pos<0||pos>scs::profile().range||speed<0||(scs::profile().family==scs::Family::SCS?(speed<50||speed>1000):speed>32767)){errf("BENCH input_outside_bounds");return;}
     if(!glove::benchMove(id,pos,speed)){errf("BENCH %s",glove::benchFailure());return;}
     okf("BENCH MOVE id=%d pos=%d speed=%d readback=1 cutoff_ms=1200 actual_speed=%u",id,pos,speed,glove::benchActualSpeed());return;
   }
@@ -899,11 +879,11 @@ static void cmdLine(char *raw) {
   if (strcmp(v, "POSALL") == 0) {
     /* 一帧读回所有在线槽位的当前位置 —— 演奏闭环的心跳。
      *
-     * 为什么不做成逐槽位 readFeedback：那是 6 次往返（≈10 ms），
+     * 为什么不做成逐槽位 readFeedback：那是 5 次往返（≈10 ms），
      * 按 20~30 Hz 轮询会把总线和串口全占满，演奏命令反而挤不进去。
      * syncReadPos 一帧问、n 条回包，1 Mbps 下总共不到 1 ms。
      *
-     * 输出固定按**槽位下标**给 6 个数（读不到写 -1）。
+     * 输出固定按**槽位下标**给 5 个数（读不到写 -1）。
      * 不做成"只列在线槽位"：那样子串里第 i 个数对应哪个槽位会随在线情况漂，
      * 而演奏闭环正是按下标索引的 —— 一漂就把命令发到别的指头上了。 */
     uint8_t  ids[glove::SLOT_COUNT];
@@ -915,7 +895,7 @@ static void cmdLine(char *raw) {
       slotOf[n] = s;
       ++n;
     }
-    if (n == 0) { glove::benchTick();okf("POSALL -1 -1 -1 -1 -1 -1 online=0 armed=%d bench_active=%d",glove::armed()?1:0,glove::benchActive()?1:0); return; }
+    if (n == 0) { glove::benchTick();okf("POSALL -1 -1 -1 -1 -1 online=0 armed=%d bench_active=%d",glove::armed()?1:0,glove::benchActive()?1:0); return; }
 
     uint16_t pos[glove::SLOT_COUNT];
     scs::syncReadPos(ids, n, pos, scs::positionReadBudget(n));
@@ -959,7 +939,7 @@ static void cmdLine(char *raw) {
   if (strcmp(v, "MAP") == 0) {
     if (n < 3) { errf("MAP usage_slot_id"); return; }
     const int s = atoi(t[1]), id = atoi(t[2]);
-    if (!glove::setMap(s, (uint8_t)id)) { errf("MAP usage_slot_id"); return; }
+    if (id!=s+glove::FIRST_ID || !glove::setMap(s, (uint8_t)id)) { errf("MAP usage_slot_id"); return; }
     okf("MAP slot=%d id=%d", s, id);
     return;
   }
@@ -984,7 +964,7 @@ static void cmdLine(char *raw) {
     } else if (target >= 1 && target <= glove::SLOT_COUNT) {
       glove::torqueSlot(target - 1, on != 0);
     } else {
-      scs::setTorque((uint8_t)target, on != 0);
+      errf("TORQUE target_outside_1_to_5"); return;
     }
     okf("TORQUE target=%d enabled=%d", target, on);
     return;
@@ -998,16 +978,25 @@ static void cmdLine(char *raw) {
     //   一次完整行程 = 最小 → 最大 → 最小。跑完自动打 RATE_DONE。
     if (n < 2) {
       // 不带参数 = 查状态
-      okf("RATE active=%d done=%u/%u half_ms=%.1f slow_ms=%.1f lost=%u valid=%d full_ms=%.1f hz=%.2f",
+      okf("RATE active=%d done=%u/%u half_ms=%.1f slow_ms=%.1f lost=%u valid=%d full_ms=%.1f hz=%.2f mode=%s id=%u pos=%d after=%d",
           glove::rateActive() ? 1 : 0, (unsigned)glove::rateDone(),
           (unsigned)glove::rateCycles(), glove::rateHalfUs() / 1000.0f,
-          glove::rateSlowUs() / 1000.0f, (unsigned)glove::rateLost(), !glove::rateActive() && glove::rateDone()==glove::rateCycles() && glove::rateLost()==0, glove::rateHalfUs()/500.0f, glove::rateHalfUs() && !glove::rateLost() ? 500000.0f/glove::rateHalfUs() : 0.0f);
+          glove::rateSlowUs() / 1000.0f, (unsigned)glove::rateLost(), !glove::rateActive() && glove::rateDone()==glove::rateCycles() && glove::rateLost()==0, glove::rateHalfUs()/500.0f, glove::rateHalfUs() && !glove::rateLost() ? 500000.0f/glove::rateHalfUs() : 0.0f,
+          glove::rateHomeId()?"HOME":"RATE",(unsigned)glove::rateHomeId(),glove::rateHomeAt(),glove::rateHomeAfter());
       return;
     }
     if (strcasecmp(t[1], "STOP") == 0) {
       glove::rateStop();
       okf("RATE stopped");
       return;
+    }
+    if (!strcasecmp(t[1],"HOME")) {
+      if (n!=3||t[2][0]<'1'||t[2][0]>'0'+glove::SLOT_COUNT||t[2][1]) {
+        errf("RATE HOME usage_id_1_to_5");return;
+      }
+      const uint8_t id=t[2][0]-'0';
+      if(!glove::rateHome(id)){errf("RATE home_start_failed id=%u",(unsigned)id);return;}
+      okf("RATE_HOME_START id=%u",(unsigned)id);return;
     }
     if (!glove::calibrated() || glove::calInvalidSlot() >= 0) {
       errf("RATE calibration_incomplete"); return;
@@ -1093,6 +1082,7 @@ static void cmdLine(char *raw) {
     if (!glove::armed()) { errf("MOVE motion_not_armed"); return; }
     if (n < 3) { errf("MOVE usage_id_position_speed_acceleration_[FORCE]"); return; }
     const int id  = atoi(t[1]);
+    if(id<1 || id>glove::SLOT_COUNT || glove::slot(id-1).id!=id){errf("MOVE invalid_piano_id");return;}
     const int pos = atoi(t[2]);
     // speed / acc 可选（上位机的响应速度实测页只发 id + pos）
     const unsigned speed = (n >= 4) ? (unsigned)atol(t[3]) : (unsigned)glove::pressSpeed();
@@ -1164,7 +1154,7 @@ static void cmdLine(char *raw) {
     if (strcmp(a, "START") == 0) {
       if (!enrollStart()) { errf("ENROLL already_active"); return; }
       okf("ENROLL START active=1 next=1 temp=20 phase=WAIT_EMPTY requirement=%s",
-          "append_one_id1_or_permuted_1to6_as_20to15_then_finalize_1to6");
+          "append_one_id1_or_permuted_1to5_as_20to16_then_finalize_1to5");
       return;
     }
     if (strcmp(a, "STOP") == 0) {
@@ -1197,7 +1187,7 @@ void setup() {
   // 115200 波特率下仅相当于 22 ms 的余量：上位机一次连发 60 条命令约 1.1 KB，
   // 只要主循环在 glove::tick() 里停 8 ms 读总线，环形缓冲就会溢出、字节被丢，
   // 表现为"发 60 条只回 45 条"且行内容被截断。
-  // 演奏场景必须扛得住 6 指 × 6 Hz × 2 的突发，这里放大到 4 KB。
+  // 演奏场景必须扛得住 5 指 × 6 Hz × 2 的突发，这里放大到 4 KB。
   // 注意：setRxBufferSize 必须在 begin 之前调用才会生效。
   Serial.setRxBufferSize(UART_RX_BUF);
   Serial.begin(115200);
@@ -1213,7 +1203,7 @@ void setup() {
   {
     /* ⚠️ 不能看 onlineMask()：begin() 刚跑完，后台轮询还没转过一圈，
        此刻它一定是 0 —— 实测就因此整段探测没发生，INFO 里 probed=0。
-       直接挨个 ping 才靠得住：一条 ping ≈1 ms，最坏 6 条也不到 10 ms。 */
+       直接挨个 ping 才靠得住：一条 ping ≈1 ms，最坏 5 条也不到 10 ms。 */
     uint8_t pid = 0;
     for (int s = 0; s < glove::SLOT_COUNT && !pid; ++s) {
       const uint8_t sid = glove::slot(s).id;
@@ -1226,7 +1216,7 @@ void setup() {
   // Profile/register layout is now resolved. Actually request torque-off before ready.
   glove::safe();
   library::begin();
-  bootCheckEnrollment(); // Once per power-on; STOP and reconnect never restart enrollment.
+  bootCheckEnrollment(); // Boot reads feedback only and never renumbers a servo.
   sayf("READY FW=%s ver=%s boot_motion=0 torque=off_requested", FW_ID, FW_VER);
   sayf("READY BUS echo=%d echo_bytes=%u uart_rx_buf=%u (echo=1 说明 TX/RX 并联，属正常)",
        scs::stats().echo ? 1 : 0, (unsigned)scs::stats().echoBytes,

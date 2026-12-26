@@ -13,11 +13,11 @@ def validate_recording(data):
     if not isinstance(data, dict) or data.get('version') != 1:
         raise ValueError('轨迹格式无效')
     slot, encoder = data.get('slot'), data.get('range')
-    if type(slot) is not int or not 0 <= slot <= 5:
+    if type(slot) is not int or not 0 <= slot < 5:
         raise ValueError('轨迹槽位无效')
     if (data.get('profile'), encoder) not in (('SCS',1023),('STS',4095)):
         raise ValueError('轨迹型号或量程无效')
-    if not re.fullmatch(r'[0-9]+', str(data.get('id',''))) or not 1 <= int(data['id']) <= 253:
+    if not re.fullmatch(r'[0-9]+', str(data.get('id',''))) or int(data['id']) != slot + 1:
         raise ValueError('轨迹设备编号无效')
     if type(data.get('complete')) is not bool:
         raise ValueError('轨迹完成状态无效')
@@ -48,7 +48,7 @@ def save_recording(data, root=ROOT):
     identity = uuid.uuid4().hex
     target = root / (identity+'.json')
     temp = root / (identity+'.tmp')
-    saved = dict(data, savedAt=datetime.now(timezone.utc).isoformat())
+    saved = dict(data, axes=5, first_id=1, savedAt=datetime.now(timezone.utc).isoformat())
     temp.write_text(json.dumps(saved,ensure_ascii=False,allow_nan=False),encoding='utf-8')
     os.replace(temp,target)
     return {'ok':True,'id':identity,'url':'/calibration_trace.html?id='+identity,'dataUrl':'/api/calibration/recording?id='+identity,

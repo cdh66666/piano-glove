@@ -12,7 +12,7 @@ static uint32_t staged(unsigned count) {
 }
 static uint32_t canonical(unsigned finalized) {
   uint32_t mask = 0;
-  for (unsigned slot = 0; slot < 6; ++slot)
+  for (unsigned slot = 0; slot < 5; ++slot)
     mask |= bit(slot < finalized ? slot + 1 : 20 - slot);
   return mask;
 }
@@ -43,28 +43,28 @@ static void rejected(uint32_t seen, uint32_t requiredStages = 0) {
   unchanged(flow, before);
 }
 static void finish(EnrollFlow &flow, uint32_t bus, unsigned firstFinalSlot) {
-  assert(flow.count == 6 && flow.phase == EnrollFlow::WAIT_NEXT);
+  assert(flow.count == 5 && flow.phase == EnrollFlow::WAIT_NEXT);
   assert(flow.finalSlot == firstFinalSlot && flow.expected == bus);
   assert(twice(flow, bus));
-  for (unsigned slot = firstFinalSlot; slot < 6; ++slot) {
+  for (unsigned slot = firstFinalSlot; slot < 5; ++slot) {
     assert(flow.phase == EnrollFlow::VERIFY_FINAL);
     assert(flow.slot == slot && flow.from == 20 - slot && flow.to == slot + 1);
     bus = (bus & ~bit(flow.from)) | bit(flow.to);
     const bool nextWrite = twice(flow, bus);
-    assert(nextWrite == (slot < 5));
+    assert(nextWrite == (slot < 4));
   }
-  assert(bus == canonical(6) && flow.phase == EnrollFlow::DONE);
-  assert(flow.count == 6 && !flow.active());
+  assert(bus == canonical(5) && flow.phase == EnrollFlow::DONE);
+  assert(flow.count == 5 && !flow.active());
 }
 
 int main() {
-  // The incident: all six EEPROM ID writes succeeded; the final one was not
-  // acknowledged in RAM. A fresh flow must recover the connected 20..15 bus.
+  // The incident: all five EEPROM ID writes succeeded; the final one was not
+  // acknowledged in RAM. A fresh flow must recover the connected 20..16 bus.
   {
     EnrollFlow flow;
-    assert(flow.resume(staged(6)));
-    assert(flow.count == 6 && flow.next == 6 && flow.finalSlot == 0);
-    finish(flow, staged(6), 0);
+    assert(flow.resume(staged(5)));
+    assert(flow.count == 5 && flow.next == 5 && flow.finalSlot == 0);
+    finish(flow, staged(5), 0);
   }
 
   // Partial staging is retained, with no request to rewrite the four known IDs.
@@ -75,39 +75,35 @@ int main() {
     assert(flow.expected == staged(4) && flow.from == 0 && flow.to == 0);
     assert(twice(flow, staged(4) | bit(1)));
     assert(flow.from == 1 && flow.to == 16 && flow.slot == 4);
-    assert(!twice(flow, staged(5)));
-    assert(flow.count == 5 && flow.next == 6);
-    assert(twice(flow, staged(5) | bit(1)));
-    assert(flow.from == 1 && flow.to == 15 && flow.slot == 5);
-    assert(twice(flow, staged(6)));
-    // All six staged slots now exist; normal finalization starts at slot zero.
-    uint32_t bus = staged(6);
-    for (unsigned slot = 0; slot < 6; ++slot) {
+    assert(twice(flow, staged(5)));
+    // Five staged slots now exist; finalization starts at slot zero.
+    uint32_t bus = staged(5);
+    for (unsigned slot = 0; slot < 5; ++slot) {
       assert(flow.from == 20 - slot && flow.to == slot + 1 && flow.slot == slot);
       bus = (bus & ~bit(flow.from)) | bit(flow.to);
-      assert(twice(flow, bus) == (slot < 5));
+      assert(twice(flow, bus) == (slot < 4));
     }
-    assert(flow.phase == EnrollFlow::DONE && bus == canonical(6));
+    assert(flow.phase == EnrollFlow::DONE && bus == canonical(5));
   }
 
   // Every power-loss point during finalization is reconstructible from IDs.
   // NVS may still contain all temporary IDs when EEPROM was already changed.
-  for (unsigned finalized = 1; finalized < 6; ++finalized) {
+  for (unsigned finalized = 1; finalized < 5; ++finalized) {
     EnrollFlow fresh;
-    assert(fresh.resume(canonical(finalized), staged(6)));
-    assert(fresh.count == 6 && fresh.finalSlot == finalized);
+    assert(fresh.resume(canonical(finalized), staged(5)));
+    assert(fresh.count == 5 && fresh.finalSlot == finalized);
     finish(fresh, canonical(finalized), finalized);
   }
   {
     EnrollFlow flow;
-    assert(flow.resume(canonical(6), staged(6)));
-    assert(flow.phase == EnrollFlow::DONE && flow.count == 6 && !flow.active());
-    assert(flow.expected == canonical(6) && flow.from == 0 && flow.to == 0);
+    assert(flow.resume(canonical(5), staged(5)));
+    assert(flow.phase == EnrollFlow::DONE && flow.count == 5 && !flow.active());
+    assert(flow.expected == canonical(5) && flow.from == 0 && flow.to == 0);
   }
 
   // Rebooted state needs no prior RAM counters. Confirmed staged mappings set
   // a minimum; missed replies must never free a previously assigned address.
-  for (unsigned count = 1; count <= 6; ++count) {
+  for (unsigned count = 1; count <= 5; ++count) {
     EnrollFlow fresh;
     assert(fresh.resume(staged(count), staged(count)));
     assert(fresh.count == count && fresh.expected == staged(count));
@@ -129,9 +125,9 @@ int main() {
   }
 
   // Address patterns that do not encode a unique saved slot order must not be
-  // treated as a complete bus. In particular, seven addresses cannot be six.
-  rejected(staged(6) | bit(1));
-  rejected(canonical(6) | bit(20));
+  // treated as a complete bus. In particular, six addresses cannot be five.
+  rejected(staged(5) | bit(1));
+  rejected(canonical(5) | bit(20));
   rejected(bit(20) | bit(18));
   rejected(bit(19));
   rejected(bit(1) | bit(3));
@@ -140,5 +136,5 @@ int main() {
   rejected(staged(2) | bit(21));
   rejected(0);
 
-  puts("enrollment resume PASS: connected six, partial staging, every finalization restart, NVS required slots, pending source, invalid pattern rejection");
+  puts("enrollment resume PASS: connected five, partial staging, every finalization restart, NVS required slots, pending source, invalid pattern rejection");
 }

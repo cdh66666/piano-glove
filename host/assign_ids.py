@@ -21,8 +21,8 @@ import serial.tools.list_ports
 PORT = "auto"   # 串口号会变；改为自动识别（发 INFO 看谁回 OK INFO）
 BAUD = 115200
 MAX_ID = 10                      # 扫描范围
-TARGETS = [1, 2, 3, 4, 5, 6]
-LABELS = ["拇指侧压(slot0)", "拇指下压(slot1)", "食指", "中指", "无名指", "小指"]
+TARGETS = [1, 2, 3, 4, 5]
+LABELS = ["拇指下压(slot0)", "食指", "中指", "无名指", "小指"]
 TRACE = {}                       # 记录: 出现过但未编号的 ID
 
 
@@ -242,10 +242,16 @@ def main():
     start = 1
     if "--from" in sys.argv:
         start = int(sys.argv[sys.argv.index("--from") + 1])
+    if start not in TARGETS:
+        raise SystemExit("--from 仅允许 1~5")
     log("\n" + "=" * 62)
-    log(" 舵机 ID 自动编号向导  (从第 %d 轮继续)" % start)
+    log(" 五轴舵机 ID 自动编号向导  (从第 %d 轮继续)" % start)
     log("=" * 62)
     bus = Bus()
+    info = bus.send("INFO", 3, 0.6)
+    if not re.search(r"(?:^|\s)axes=5(?:\s|$)", info) or not re.search(r"(?:^|\s)first_id=1(?:\s|$)", info):
+        bus.close()
+        raise SystemExit("需要先连接五轴固件，未执行编号")
     prof = bus.profile()
     log("当前档位: %s %s" % (prof, "(正确)" if prof == "STS3032" else ""))
     if prof != "STS3032":
@@ -260,7 +266,7 @@ def main():
             log("OK, 已经全部拔下了。")
 
     log("\n每轮: ① 按提示把【一个】舵机插到板子上  ② 等 ✔ 已编号  ③ 拔下贴标签, 插下一个")
-    log("(插的顺序 = 下面列表的顺序, 插错顺序也能用, 后面可以改映射)\n")
+    log("(插的顺序 = 下面列表的顺序, 从拇指下压到小指依次接入)\n")
 
     done = []
     assigned = set(range(1, start))          # 之前轮次已编号的 ID
@@ -304,7 +310,7 @@ def main():
         log("全部完成! 编号结果:")
         for t, l in done:
             log("   ID %d  ->  %s" % (t, l))
-        log("\n下一步: 把 6 个舵机按 1~6 顺序串回总线, 然后告诉我, 我来跑整体自检和校准。")
+        log("\n下一步: 把 5 个舵机按 1~5 顺序串回总线, 然后告诉我, 我来跑整体自检和校准。")
     else:
         log("本轮完成了 %d 个: %s" % (len(done), done))
     log("=" * 62)

@@ -17,8 +17,9 @@ uint16_t pressPos(int s, uint8_t depthPct) {
 }
 
 
-int main(){assert(calcircle::span(504,31,1023)==551);assert(calcircle::valid(504,9,31,1023));assert(!calcircle::valid(504,300,31,1023));assert(!calcircle::valid(200,9,100,1023));for(int range=1023;range<=4095;range+=3072){
+int main(){assert(calcircle::span(504,31,1023)==551);assert(calcircle::valid(504,9,31,1023));assert(!calcircle::valid(504,300,31,1023));assert(calcircle::valid(200,9,100,1023));for(int range=1023;range<=4095;range+=3072){
  scs::p.range=range;
+ assert(calcircle::valid(0,0,range,range)&&calcircle::valid(0,range,range,range));
  for(int n=1;n<=7;n++){
   assert(calcircle::valid(100,100,100+n,range));
   g_slot[0]={100,100+n,100,true};assert(pressPos(0,100)==100+n);

@@ -1,28 +1,24 @@
 #pragma once
+#include "finger_layout.h"
 namespace librarytargets {
-// Same physical assembly for both versions: ID1 pose, ID2 piano thumb, ID3..6 fingers.
-// Direction is structural, never inferred from movement order or stale NVS.
-// User confirmed the STS piano-thumb axis (ID2) was inverted in the old table.
-// Both assemblies press toward the low endpoint. ID1 still holds its high/lift
-// posture and is not the piano-thumb press axis.
+// PGL fingers 1..5 map directly to slots 0..4, thumb through little finger.
+// The measured direction is per-finger. Legacy test fixtures default to low-press.
 inline bool pressMaximum(int slot,bool scs){(void)slot;(void)scs;return false;}
-inline int target(int slot,bool scs,int calibratedLo,int calibratedHi,int hardwareLo,int hardwareHi,bool pressed,int amplitude){
- if(slot<0||slot>5||calibratedLo>=calibratedHi||hardwareLo>hardwareHi||amplitude<0||amplitude>100)return -1;
+inline int target(int slot,bool scs,int calibratedLo,int calibratedHi,int hardwareLo,int hardwareHi,bool pressed,int amplitude,bool pressMax=false){
+ if(slot<0||slot>=glove::SLOT_COUNT||calibratedLo>=calibratedHi||hardwareLo>hardwareHi||amplitude<0||amplitude>100)return -1;
  const int low=calibratedLo>hardwareLo?calibratedLo:hardwareLo;
  const int high=calibratedHi<hardwareHi?calibratedHi:hardwareHi;
  if(low>high)return -1;
- const int released=pressMaximum(slot,scs)?low:high;
- const int down=pressMaximum(slot,scs)?high:low;
+ const int released=pressMax?low:high;
+ const int down=pressMax?high:low;
  return pressed?released+(down-released)*amplitude/100:released;
 }
 // Use the saved calibrated endpoints directly; no additional software inset.
-inline int softwareTarget(int slot,bool scs,int calibratedLo,int calibratedHi,int hardwareLo,int hardwareHi,bool pressed,int amplitude){
- return target(slot,scs,calibratedLo,calibratedHi,hardwareLo,hardwareHi,pressed,amplitude);
+inline int softwareTarget(int slot,bool scs,int calibratedLo,int calibratedHi,int hardwareLo,int hardwareHi,bool pressed,int amplitude,bool pressMax=false){
+ return target(slot,scs,calibratedLo,calibratedHi,hardwareLo,hardwareHi,pressed,amplitude,pressMax);
 }
 // Repeated and ordinary notes share the same full recorded release endpoint.
-inline int repeatedReleaseTarget(int slot,bool scs,int calibratedLo,int calibratedHi,int hardwareLo,int hardwareHi){
- const int normal=softwareTarget(slot,scs,calibratedLo,calibratedHi,hardwareLo,hardwareHi,false,100);
- if(normal<0||slot==0)return normal;
- return pressMaximum(slot,scs)?(calibratedLo>hardwareLo?calibratedLo:hardwareLo):(calibratedHi<hardwareHi?calibratedHi:hardwareHi);
+inline int repeatedReleaseTarget(int slot,bool scs,int calibratedLo,int calibratedHi,int hardwareLo,int hardwareHi,bool pressMax=false){
+ return softwareTarget(slot,scs,calibratedLo,calibratedHi,hardwareLo,hardwareHi,false,100,pressMax);
 }
 }

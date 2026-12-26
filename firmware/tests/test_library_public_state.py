@@ -22,11 +22,12 @@ cpp=root/'library_public_state_generated.cpp';exe=root/'library_public_state_gen
 cpp.write_text(prefix+expanded+compact+r'''
 void snapshot(){std::cout<<state().c_str()<<"\n"<<compactState().c_str()<<"\n";}
 int main(){
+ for(int i=0;i<5;++i)glove::slots[i].id=i+1;
  snapshot();
  scs::pf.family=scs::Family::SCS;scs::pf.range=1023;healthValidMask=0;positionValidMask=0;offhandTestMode=true;owner="wifi";
- for(int i=0;i<6;++i){glove::slots[i].lo=100;glove::slots[i].hi=800;actual[i]=400+i;poseTargets[i]=450+i;}
+ for(int i=0;i<5;++i){glove::slots[i].lo=100;glove::slots[i].hi=800;actual[i]=400+i;poseTargets[i]=450+i;}
  snapshot();
- positionValidMask=63;training=true;patternRunning=true;tempo=0;patternSequence.begin(2,3,0,1000);snapshot();
+ positionValidMask=31;training=true;patternRunning=true;tempo=0;patternSequence.begin(2,3,0,1000);snapshot();
  patternRunning=false;training=false;tempo=200;scoreClock.start(0);scoreClock.desired(1600,200);snapshot();
  running=false;failure="completed";playedEventCount=count;mockElapsed=0;snapshot();
 }
@@ -58,7 +59,7 @@ for index in range(0,10,2):
     for key in fields:
         assert key in hotspot and hotspot[key]==serial_public[key],(index,key,hotspot.get(key),serial_public.get(key))
     assert type(hotspot['active']) is bool and type(hotspot['elapsed_ms']) is int and type(hotspot['tempo']) is int
-    assert len(hotspot['feedback'])==6
+    assert [a['id'] for a in hotspot['feedback']]==[1,2,3,4,5]
     for axis in hotspot['feedback']:
         assert type(axis['position_valid']) is bool and type(axis['sample_age_ms']) is int
     states.append(hotspot)
@@ -72,4 +73,4 @@ for(const s of states){const c=new DeviceClock();c.sync(s,90,110);assert.equal(c
 assert.equal(states[4].score_index,states[4].score_total);assert.equal(states[4].error,'completed');
 '''
 subprocess.run([node,'-e',clock_test,str(repo/'host/software-audio.js')],input=json.dumps(states),text=True,check=True)
-print('PASS actual hotspot expanded state == actual USB compact/bridge decode: boolean activity, clock/tempo/masks/events, six calibrated feedback objects with exact validity/ages; STS/SC09, fastest pattern, continuous/advisory capabilities, completed; actual JS DeviceClock consumes all payloads')
+print('PASS actual hotspot expanded state == actual USB compact/bridge decode: boolean activity, clock/tempo/masks/events, five calibrated feedback objects with exact validity/ages; STS/SC09, fastest pattern, continuous/advisory capabilities, completed; actual JS DeviceClock consumes all payloads')

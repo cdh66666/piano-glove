@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "version": "2.2.5-r33.0",
+  "version": "2.2.5-r35.0",
   "board": "esp32dev",
   "chip": "esp32",
   "baud": 230400,
@@ -37,11 +37,12 @@
       "name": "firmware.bin",
       "offset": "0x10000",
       "offset_int": 65536,
-      "bytes": 961184,
-      "sha256": "18d4c4ae839d0b32022880028306ee216f19c7daf1c892022951cf10c15de990"
+      "bytes": 970320,
+      "sha256": "2a407287a6a90344d375633cd4bce3f0805366a56d2ab5c34f903d3675810a97"
     }
   ],
-  "built_at": "2026-11-22T14:21:23+08:00",
-  "git_commit": "b51f79a",
-  "note": "现场只烧录这份冻结镜像；不在客户机上编译。"
+  "built_at": "2026-12-25T21:33:54+08:00",
+  "note": "热点五指端点校准，兼容 r34 五路记录。",
+  "axes": 5,
+  "first_id": 1
 }

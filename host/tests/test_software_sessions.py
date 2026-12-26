@@ -13,7 +13,7 @@ from bridge import SoftwareConsole
 class Tests(unittest.TestCase):
     def setUp(self):self.bridge=FakeBridge();self.console=SoftwareConsole(self.bridge)
     def test_same_controller_can_train_keep_stop(self):
-        self.console.action('train',{'mask':1},'one');self.console.action('keep',{},'one');self.console.action('stop',{},'one')
+        self.console.action('train',{'mask':1,'hold':50},'one');self.console.action('keep',{},'one');self.console.action('stop',{},'one')
         self.assertEqual(self.bridge.commands,['LIB TRAIN 1 50 100','LIB KEEP','LIB STOP'])
         self.assertIsNone(self.console.controller_id)
     def test_stale_tab_does_not_stop_or_sustain_new_session(self):

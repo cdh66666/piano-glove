@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "finger_layout.h"
 // Only IDs 1..20 are scanned. Same-address physical duplicates cannot be distinguished.
 struct EnrollFlow {
  enum Phase { OFF,WAIT_EMPTY,WAIT_FIRST,WAIT_NEXT,VERIFY_ASSIGN,VERIFY_FINAL,DONE,CONFLICT,FAILED,PAUSED_BAUD } phase=OFF;
@@ -20,24 +21,24 @@ struct EnrollFlow {
   if(!seen||(seen&~0x1ffffeul))return false;
   EnrollFlow restored;restored.expected=seen;
   bool complete=true,staged=false;uint8_t finalized=0;
-  for(uint8_t s=0;s<6;++s){
+  for(uint8_t s=0;s<glove::SLOT_COUNT;++s){
    const bool low=seen&(1ul<<(s+1)),high=seen&(1ul<<(20-s));
    if(low==high||(low&&staged)){complete=false;break;}
    if(high)staged=true;else ++finalized;
   }
-  const uint32_t slotAddresses=0x1f807eul;
+  const uint32_t slotAddresses=glove::STAGED_MASK | glove::BUS_MASK;
   if(complete&&!(seen&~slotAddresses)){
-   restored.count=6;restored.next=6;restored.finalSlot=finalized;
-   restored.phase=finalized==6?DONE:WAIT_NEXT;
+   restored.count=glove::SLOT_COUNT;restored.next=glove::SLOT_COUNT;restored.finalSlot=finalized;
+   restored.phase=finalized==glove::SLOT_COUNT?DONE:WAIT_NEXT;
   }else{
    uint32_t prefix=0;uint8_t n=0;
-   while(n<6&&(seen&(1ul<<(20-n)))){prefix|=1ul<<(20-n);++n;}
+   while(n<glove::SLOT_COUNT&&(seen&(1ul<<(20-n)))){prefix|=1ul<<(20-n);++n;}
    if((seen&requiredStages)!=requiredStages)return false;
    const uint32_t added=seen&~prefix;
-   if((seen&0x1f8000ul)!=prefix||(added&&(added&(added-1)))||(n==6&&added))return false;
+   if((seen&glove::STAGED_MASK)!=prefix||(added&&(added&(added-1)))||(n==glove::SLOT_COUNT&&added))return false;
    // A lone ordinary address can be the pending, not-yet-renamed servo.
-   if(added&~0x7ffeul)return false;
-   restored.count=n;restored.next=n<6?n+1:6;restored.expected=prefix;
+   if(added&~(0x1ffffeul & ~glove::STAGED_MASK))return false;
+   restored.count=n;restored.next=n<glove::SLOT_COUNT?n+1:glove::SLOT_COUNT;restored.expected=prefix;
    restored.phase=n?WAIT_NEXT:WAIT_FIRST;
   }
   *this=restored;return true;
@@ -62,12 +63,12 @@ struct EnrollFlow {
   }
   stable=seen==previous?uint8_t(stable+1):1;previous=seen;if(stable<2)return false;
   if(phase==WAIT_EMPTY){transition(WAIT_FIRST);return false;}
-  if(phase==WAIT_NEXT&&count==6)return finalize();
-  if(phase==VERIFY_FINAL){if(++finalSlot<6)return finalize();transition(DONE);return false;}
-  if(phase==VERIFY_ASSIGN){++count;next=count<6?count+1:6;if(count==6)return finalize();transition(WAIT_NEXT);return false;}
+  if(phase==WAIT_NEXT&&count==glove::SLOT_COUNT)return finalize();
+  if(phase==VERIFY_FINAL){if(++finalSlot<glove::SLOT_COUNT)return finalize();transition(DONE);return false;}
+  if(phase==VERIFY_ASSIGN){++count;next=count<glove::SLOT_COUNT?count+1:glove::SLOT_COUNT;if(count==glove::SLOT_COUNT)return finalize();transition(WAIT_NEXT);return false;}
   if(!added){stable=0;return false;}
   uint8_t source=1;while(!(added&(1ul<<source)))++source;
-  // Every accepted servo has already been isolated at ID20..15 before waiting
+  // Every accepted servo has already been isolated at ID20..16 before waiting
   // for the next one. Its original ID is therefore free, including a new
   // factory-ID1 servo following previously numbered servos. Scan-set guards
   // above still require all isolated IDs, exactly one new address, and two

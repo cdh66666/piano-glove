@@ -773,11 +773,12 @@ class SoftwareConsole:
             r = self.bridge.send('INFO', timeout_ms=3000, quiet_ms=25)
             result['device_info'] = ' '.join(r.get('lines', []))
             info = self.fields(result['device_info'])
-            result['software_ready'] = info.get('software_protocol') == 1
+            result.update(axes=info.get('axes'), first_id=info.get('first_id'))
+            result['software_ready'] = (info.get('software_protocol') == 1 and info.get('axes') == 5 and info.get('first_id') == 1)
             result['calibration_ready'] = info.get('calibrated') == 1
             result['motion_busy'] = info.get('auto_active') == 1 or info.get('enroll_active') == 1
             result['enrollment_active'] = info.get('enroll_active') == 1
-            result['motion_ready'] = bool(result['software_ready'] and result['calibration_ready'] and info.get('online') == 6
+            result['motion_ready'] = bool(result['software_ready'] and result['calibration_ready'] and info.get('online') == 5
                                           and not result['motion_busy'] and self.upload_session is None)
             if result['software_ready'] and not result['enrollment_active']:
                 library_info = self.command('LIB INFO')
@@ -904,9 +905,9 @@ class SoftwareConsole:
             'test_mode': choice('x', {0:'NORMAL', 1:'OFFHAND'}),
             'model': 'SC09' if scs else 'STS3032-C001',
             'hold_adjustable': not scs,
-            'piano_ids': [2,3,4,5,6], 'thumb_pose_id': 1,
+            'piano_ids': [1,2,3,4,5], 'axes': 5, 'first_id': 1,
             'direction_source': 'fixed_model',
-            'press_directions': ['min'] * 6,
+            'press_directions': ['min'] * 5,
             'error': text('e'), 'last_stop_reason': text('l'),
         }
         for compact, full in (
@@ -952,14 +953,14 @@ class SoftwareConsole:
         if result['score_index'] is not None and result['score_total'] is not None and result['score_index'] > result['score_total']:
             raise ValueError('设备曲谱已提交事件数超出总数')
         bounds = value.get('b')
-        if bounds is not None and (not isinstance(bounds, list) or len(bounds) != 6):
-            raise ValueError('设备行程范围必须包含六台舵机')
+        if bounds is not None and (not isinstance(bounds, list) or len(bounds) != 5):
+            raise ValueError('设备行程范围必须包含五台舵机')
         rows = value.get('f')
         valid_positions = value.get('pv')
-        if valid_positions is not None and (type(valid_positions) is not int or not 0 <= valid_positions <= 63):
+        if valid_positions is not None and (type(valid_positions) is not int or not 0 <= valid_positions <= 31):
             raise ValueError('设备位置有效性掩码不正确')
-        if not isinstance(rows, list) or len(rows) != 6:
-            raise ValueError('设备反馈必须包含六台舵机')
+        if not isinstance(rows, list) or len(rows) != 5:
+            raise ValueError('设备反馈必须包含五台舵机')
         result['feedback'] = []
         for index, row in enumerate(rows):
             if not isinstance(row, list) or len(row) != 9 or any(type(x) is not int for x in row) or row[8] not in (0,1):

@@ -1,7 +1,7 @@
 /* Native-only debug presentation; no connection or motor commands are added. */
 (function(root){
  'use strict';
- const preferenceKey='piano-native-debug-ui-v1';
+ const preferenceKey='piano-native-debug-ui-five-v2';
  const inputIds=['calSecs','rtDepth','rtSpeed','rtCycles','speed','fSpeed','fDepth','selMap','nLow','nHigh','followVel','loop','closedLoop','autoOff','sndOn','sndVol','sndAll','demoOne','demoSlot','rawCmd'];
  function assetPath(value){const path=String(value||'').split('?',1)[0];return /^\/?assets\/score-excerpts\/[A-Za-z0-9_-]+\.png$/.test(path)?'/'+path.replace(/^\//,''):null;}
  function assetLoader(ready,makeUrl){
@@ -46,12 +46,12 @@
   if(manualCalibration)manualCalibration.querySelector('summary').textContent='手动端点与方向';
   if(manualCalibration){
    manualCalibration.addEventListener('toggle',()=>{manualCalibration.querySelector('summary').textContent=manualCalibration.open?'返回自动校准':'手动端点与方向';});
-   manualCalibration.querySelector('h2').textContent='手动记录六轴端点';
+   manualCalibration.querySelector('h2').textContent='手动记录五轴端点';
    manualCalibration.querySelector('.demoCalibrationHeading').append($('demoValidationOpen'));
    const pressed=$('demoPress'),capturePressed=pressed.onclick,slotSelect=$('demoSlot');
-   const pressCaption=()=>{pressed.textContent=Number(slotSelect.value)<5?'记录按下 · 下一指':'记录按下／侧摆';};
+   const pressCaption=()=>{pressed.textContent=Number(slotSelect.value)<4?'记录按下 · 下一指':'记录按下';};
    slotSelect.addEventListener('change',pressCaption);pressCaption();
-   pressed.onclick=async event=>{const slot=Number(slotSelect.value),before=root.PianoDeliveryDemo?.state?.().samples?.[slot];await capturePressed.call(pressed,event);const after=root.PianoDeliveryDemo?.state?.().samples?.[slot];if(after&&after!==before&&after.range&&slot<5){slotSelect.value=String(slot+1);pressCaption();notice('已记录，下一步：'+slotSelect.selectedOptions[0].textContent+'抬起后点记录');}};
+   pressed.onclick=async event=>{const slot=Number(slotSelect.value),before=root.PianoDeliveryDemo?.state?.().samples?.[slot];await capturePressed.call(pressed,event);const after=root.PianoDeliveryDemo?.state?.().samples?.[slot];if(after&&after!==before&&after.range&&slot<4){slotSelect.value=String(slot+1);pressCaption();notice('已记录，下一步：'+slotSelect.selectedOptions[0].textContent+'抬起后点记录');}};
   }
   if(manualActions)manualActions.querySelector('summary').textContent='单指与组合参数';
   // Score playback lives in the main library (firmware-timed); the host-timed song demo
@@ -102,14 +102,14 @@
    const tabs=$('demoTabs'),enroll=$('demoTabEnrollment');if(enroll&&tabs){enroll.textContent='⓪ 舵机编号';enroll.classList.add('desktop-debug-aftersales');tabs.prepend(enroll); /* 11-05 用户：不写售后，写 0，放在 1、2 前面 */}
    const mount=$('demoMountOpen')?.closest('.demoSetupEntries')||$('demoMountOpen');mount?.style.setProperty('display','none','important'); // 装舵机臂是出厂/售后的事
    if($('demoCalibrationGuide'))$('demoCalibrationGuide').textContent='按你的手调一下（约 1 分钟）';
-   const progress=$('demoCalibrationProgress');if(progress&&/先抬起/.test(progress.textContent))progress.textContent='① 戴好手套　② 点「开始校准」　③ 每根手指按提示慢慢弯到底，再伸直';
+   const progress=$('demoCalibrationProgress');if(progress&&/先抬起/.test(progress.textContent))progress.textContent='① 戴好手套　② 点「开始校准」　③ 逐指记录抬起与按下，核对后确认保存';
    const start=$('demoCalStart');const label=()=>{if(start&&/校准/.test(start.textContent)&&!/单独/.test(start.textContent)&&start.textContent!=='开始校准')start.textContent='开始校准';};
    if(start){label();new MutationObserver(label).observe(start,{childList:true,characterData:true,subtree:true});}
    // 调完（页面提示去做动作）就记下来：开始页不再提醒
    if(progress)new MutationObserver(()=>{if(/单指、组合或交替/.test(progress.textContent)){try{root.localStorage.setItem('piano-hand-fitted','1');}catch{}label();}}).observe(progress,{childList:true,characterData:true,subtree:true});
   }
   // 会改动手套的按钮再确认一次（第一次调手套不问）。
-  const guarded={demoCalStart:'重新校准会作废现在的校准，中途停下就要从头再调。确定开始吗？',demoEnrollStart:'重新编号会改动 6 个舵机的编号，弄错了手套就动不了。确定要重新编号吗？',demoFlash:'烧录会改写手套里的程序，中途断开可能让手套无法使用。确定要烧录吗？'};
+  const guarded={demoCalStart:'重新校准会作废现在的校准，中途停下就要从头再调。确定开始吗？',demoEnrollStart:'重新编号会改动 5 个舵机的编号，弄错了手套就动不了。确定要重新编号吗？',demoFlash:'烧录会改写手套里的程序，中途断开可能让手套无法使用。确定要烧录吗？'};
   root.addEventListener('click',event=>{const button=event.target.closest?.('button'),warning=button&&!button.disabled&&guarded[button.id];if(button?.dataset.appConfirmed==='1'){delete button.dataset.appConfirmed;return;}if(warning&&(button.id!=='demoCalStart'||((handFitted()||root.PianoDeliveryHooks?.getState?.().info?.calibrated==='1')&&!root.deliveryDemoBusy?.()))){ /* 11-10：手套里已有校准就一定先问 */event.preventDefault();event.stopImmediatePropagation();(root.AppConfirm?root.AppConfirm(warning):Promise.resolve(root.confirm(warning))).then(ok=>{if(ok){button.dataset.appConfirmed='1';button.click();}});}},true);
   // 11-04 用户：调手套是客户收到后自己做的（每个人手不一样）→ 默认进「按我的手调」，说明三步；舵机编号挪到最后标「售后」
   fitForCustomer();

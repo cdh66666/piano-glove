@@ -163,13 +163,14 @@ pre#log .sys{color:#c9a5ff}
 <div class="topbar">
   <div class="t1">钢琴手套 · 调试台
     <span class="chip" id="cMode">未通路</span></div>
-  <div class="t2">微雪 ESP32 主控板 + 6 × Feetech STS3032 舵机　·　USB 串口 115200　·　拇指 2 轴 = 按压 + 侧摆</div>
+  <div class="t2">微雪 ESP32 主控板 · 五指按压 · ID 1–5 · USB 串口 115200</div>
   <div class="chips">
     <span class="chip bad" id="cConn">未连接</span>
-    <span class="chip" id="cOnline">舵机 —/6</span>
+    <span class="chip" id="cOnline">舵机 —/5</span>
     <span class="chip" id="cFingers">参与演奏 —</span>
     <span class="chip" id="cCal">未校准</span>
     <span class="chip" id="cArm">未使能</span>
+    <a class="simple-extra" id="manualFiveRange" href="/five-range.html">五指校准 · 手动记抬起 / 按下 →</a>
   </div>
 </div>
 
@@ -232,8 +233,8 @@ pre#log .sys{color:#c9a5ff}
 <!-- ============ 2 编号 ============ -->
 <section class="page" id="p-assign">
   <div class="card">
-    <h2><span class="stepno">2</span>给 6 个舵机编号</h2>
-    <p class="desc">为什么是 6 个？5 根手指里<b>拇指有两个小马达</b>（一个往下按、一个往旁边摆），所以一共 6 个。出厂时 6 个舵机全都是 1 号。必须<b>一次只插一个</b>，把它改成 1~6 号，改完贴标签再换下一个。</p>
+    <h2><span class="stepno">2</span>给 5 个舵机编号</h2>
+    <p class="desc">五根手指各用一个舵机。编号时<b>一次只插一个</b>，依次设置 ID 1–5，核对标签后再换下一个。</p>
 
     <div class="gate" id="assignGate"><b>先完成第 1 步</b>请先在上一个页面连接设备。</div>
 
@@ -259,8 +260,8 @@ pre#log .sys{color:#c9a5ff}
       </div>
 
       <p class="hint">
-        <b>顺序</b>：1=拇指侧压　2=拇指下压　3=食指　4=中指　5=无名指　6=小指<br>
-        <b>为什么这么麻烦</b>：6 个同 ID 的舵机挂在同一条线上会互相抢答，必须一个一个改。
+        <b>顺序</b>　1 拇指按压　2 食指　3 中指　4 无名指　5 小指<br>
+        <b>为什么这么麻烦</b>：5 个同 ID 的舵机挂在同一条线上会互相抢答，必须一个一个改。
       </p>
     </div>
   </div>
@@ -269,26 +270,26 @@ pre#log .sys{color:#c9a5ff}
 <!-- ============ 3 校准 ============ -->
 <section class="page" id="p-cal">
   <div class="card">
-    <h2><span class="stepno">3</span>把 6 个舵机接回总线</h2>
-    <p class="desc">编完号后，把 6 个舵机按顺序全接回总线，确认它们都在线。</p>
+    <h2><span class="stepno">3</span>把 5 个舵机接回总线</h2>
+    <p class="desc">编完号后，把 5 个舵机按顺序全接回总线，确认它们都在线。</p>
     <div class="gate" id="calGate"><b>先完成第 1 步</b>请先连接设备。</div>
     <div id="calBody" style="display:none">
-      <div class="row"><button id="btnStatusAll" class="primary">检查 6 个舵机</button>
+      <div class="row"><button id="btnStatusAll" class="primary">检查 5 个舵机</button>
         <span class="msg" id="statusMsg" style="margin:0;flex:1"></span></div>
       <div class="row" id="simBusRow" style="display:none">
-        <button id="btnSimBus" class="ghost">模拟：把 6 个舵机全部接回总线</button>
+        <button id="btnSimBus" class="ghost">模拟：把 5 个舵机全部接回总线</button>
       </div>
       <div class="tw"><table>
-        <thead><tr><th>槽位</th><th>名称</th><th>角色</th><th>ID</th><th>状态</th><th>最小</th><th>中位</th><th>最大</th><th>行程</th><th>方向</th></tr></thead>
+        <thead><tr><th>槽位</th><th>名称</th><th>角色</th><th>ID</th><th>状态</th><th>最小</th><th>松开</th><th>最大</th><th>行程</th><th>方向</th></tr></thead>
         <tbody id="slotBody"></tbody></table></div>
       <div class="deplist" id="slotBars"></div>
-      <p class="hint">行程条：<span style="color:#1a6ef0">蓝线</span>=中位　<span style="color:#e5484d">红线</span>=最大　浅蓝块=活动区间。</p>
+      <p class="hint">行程条：<span style="color:#1a6ef0">蓝线</span>=松开　<span style="color:#e5484d">红线</span>=按下　浅蓝块=活动区间。</p>
     </div>
   </div>
 
   <div class="card">
     <h2><span class="stepno">3</span>校准行程</h2>
-    <p class="desc">让手套知道每根手指「完全松开」和「完全按下」分别对应舵机的哪个位置。</p>
+    <p class="desc">点顶部「五指校准」可逐指记下抬起位和按下位。数值可增可减，两个位置须在编码器范围内且不同。下方自动采样仅记录极值，保存前请核对按下方向。</p>
     <div class="gate" id="cal2Gate"><b>先连接设备</b></div>
     <div id="cal2Body" style="display:none">
       <div class="row">
@@ -301,63 +302,21 @@ pre#log .sys{color:#c9a5ff}
         <button id="btnCalCancel" class="ghost">中止采样</button>
       </div>
       <div class="row">
-        <button id="btnCalAlign" class="ghost">修正静止位（旧版校准用）</button>
+        <button id="btnCalAlign" class="ghost">修正静止位</button>
       </div>
       <p class="hint" style="margin-top:-2px">
-        这个按钮把每根手指的<b>静止位</b>拉回<b>松开端</b>。2.1.1 及更早的固件把静止位记成了
-        行程中点，按一下只走<b>半个行程</b>（这正是"幅度怎么这么小"的原因）。
-        烧上 2.1.2 后板子开机会自动修一次，这里也可以手动补一刀，<b>不用重做采样</b>。
+        仅在手指方向和端点已核对后修正静止位。更换手套或调整连杆后应重新校准。
       </p>
       <div class="msg" id="calMsg">未开始。</div>
       <div class="bar" style="height:14px;margin-top:10px"><i id="calFill" style="left:0;width:0"></i></div>
       <div class="tw" style="margin-top:12px"><table>
         <thead><tr><th>槽位</th><th>手指</th><th>采样数</th><th>最小</th><th>最大</th><th>幅度</th></tr></thead>
         <tbody id="calBody2"></tbody></table></div>
-      <p class="hint">采样开始后请反复做这几个动作：<b>拇指往下按到底 ↔ 松开</b>（按压轴）、
-        <b>拇指往侧面摆到头 ↔ 摆回</b>（侧摆轴，虽然它不参与演奏，但要靠这段范围来挑使能位）、
-        <b>其余四指伸直 ↔ 用力握拳</b>。
-        幅度太小的槽位不会被记录，校准会失败。</p>
+      <p class="hint">采样时轻缓活动五指。拇指下压并松开，其余四指弯曲并伸直。只在舒适行程内活动，不强拉，逐指核对后再保存。</p>
     </div>
   </div>
 
-  <div class="card">
-    <h2><span class="stepno">3C</span>设定拇指侧摆的「使能位」</h2>
-    <p class="desc">
-      拇指侧摆<b>不参与演奏</b>。它只干一件事：开始演奏前把拇指<b>摆到能压到琴键的位置</b>，
-      然后就停在那儿不动 —— 真正按下去的是拇指按压轴。
-      摆到哪个位置最合适，跟你的手形和连杆有关，<b>得试出来</b>，所以这一步要在手套戴在手上时做。
-    </p>
-    <div class="gate" id="latchGate"><b>先完成第 3 步</b>校准完成后才能调使能位。</div>
-    <div id="latchBody" style="display:none">
-      <div class="msg" id="latchHint">还没设定。</div>
-      <div class="row">
-        <label id="latchSlotLabel">侧摆轴</label>
-        <button id="btnLatchDown" class="ghost" title="往小位置走一点">◀</button>
-        <input type="range" id="latchPct" min="0" max="100" step="1" value="50" style="flex:1;min-width:120px">
-        <button id="btnLatchUp" class="ghost" title="往大位置走一点">▶</button>
-        <span id="latchPctL" style="width:104px;text-align:right;font-variant-numeric:tabular-nums">50%</span>
-      </div>
-      <div class="row">
-        <button id="btnLatchMove" class="primary">试这个位置（会动拇指）</button>
-        <button id="btnLatchRead" class="ghost">读当前位置</button>
-      </div>
-      <div class="row">
-        <button id="btnLatchSave" class="ok">记住这个位置</button>
-        <button id="btnLatchGo" class="ghost">回到使能位</button>
-        <button id="btnLatchClear" class="ghost">清除</button>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="latchAuto" checked> 每次开始演奏前自动摆到位</label>
-      </div>
-      <div class="msg" id="latchMsg">拖动滑块、点「试这个位置」来回试，摆到拇指刚好压在琴键上方时点「记住」。</div>
-      <p class="hint">
-        滑块的范围 = 这个槽位校准出来的整个侧摆行程。
-        <b>怎么算摆对了</b>：拇指指尖落在琴键正上方、再往下压时不会打滑、也不会顶到旁边的键。<br>
-        记不住具体数值没关系 —— 点「读当前位置」会把舵机现在的位置抄进滑块（你先用手把拇指摆好也认）。<br>
-        使能位<b>只在每次开始演奏时发一次</b>；演奏中它一动不动，停止后自动回到松开位。
-      </p>
-    </div>
-  </div>
+
 </section>
 
 <!-- ============ 4 试动作 ============ -->
@@ -377,22 +336,12 @@ pre#log .sys{color:#c9a5ff}
         <thead><tr><th>编号</th><th>名称</th><th>角色</th><th>单独试</th><th>按下方向</th></tr></thead>
         <tbody id="testBody2"></tbody></table></div>
       <p class="hint">
-        按方向不对就用右侧下拉改，会立刻写到固件（<code>SETDIR</code>）。
+        请先取消使能，再选择按下时读数增大或减小。修改会写入固件，松开位同步切到另一端。
         「按一下」= 从<b>松开位一路按到你校准的最深处</b>，看到的就是<b>完整行程</b>；
         如果感觉只走了一小半，去第 3 步点一下「修正静止位」。
       </p>
 
-      <div class="warnbox" id="roleBox">
-        <b>先确认拇指这两根轴谁是谁</b>
-        点 1 号「按一下」，再点 2 号「按一下」，看拇指实际是怎么动的：<br>
-        · 拇指<b>往琴键方向压下去</b> → 这一根就是<b>按压轴</b>（参与演奏）<br>
-        · 拇指<b>往旁边摆过去</b>（贴向或离开食指方向） → 这一根就是<b>侧摆轴</b>（只使能，不演奏）<br>
-        <div class="row" style="margin-top:9px">
-          <button id="btnSwapThumb" class="ok">两根轴对调</button>
-          <span id="roleNow" class="msg" style="margin:0;flex:1"></span>
-        </div>
-        <div style="margin-top:6px">对调只改<b>角色</b>，不动舵机编号，所以<b>校准不会作废</b>。</div>
-      </div>
+      <p class="hint">依次确认五根手指的实际动作和名称一致。方向或行程不符时立即停止并检查装配。</p>
     </div>
   </div>
 
@@ -418,9 +367,9 @@ pre#log .sys{color:#c9a5ff}
       </div>
       <p class="hint">
         为什么要测：一次演奏 = 按下 + 抬起两条命令，所以「命令速率 = 动作频率 × 手指根数 × 2」。
-        协议要求<b>单指动作频率不低于 2 Hz</b>（拇指的侧摆与下压算复合动作，不单独计频率），
+        按<b>每指 2 Hz</b> 计算，
         按 5 根演奏手指就是 5 × 2 × 2 = <b>20 条/秒</b>；而要跑快曲（6 Hz）就得
-        5 × 6 × 2 = <b>60 条/秒</b>（按全部 6 根留余量则是 72 条/秒）。
+        5 × 6 × 2 = <b>60 条/秒</b>。
         固件如果每条命令都要死等一个固定窗口，这个数就上不去。
       </p>
     </div>
@@ -441,7 +390,7 @@ pre#log .sys{color:#c9a5ff}
         <button id="rtNone" class="ghost">全不选</button>
       </div>
       <div class="dots" id="rtDots"></div>
-      <div class="hint" style="margin-top:6px" id="rtPick">已选 6 根</div>
+      <div class="hint" style="margin-top:6px" id="rtPick">已选 5 根</div>
 
       <div class="row">
         <label>行程大小</label>
@@ -565,7 +514,7 @@ pre#log .sys{color:#c9a5ff}
           <label title="演奏时按 25Hz 读回舵机的真实位置；发一个音之前先确认这根手指上一次的动作真的做完了，没做完就丢掉这个音。关掉就退回老的『照谱猛发』。"><input type="checkbox" id="closedLoop" checked> 闭环演奏：等舵机做完这一步，再动下一步</label>
         </div>
         <div class="row">
-          <label title="演奏一结束（自然奏完或手动停）就给全部舵机断电：手指自然松开、舵机不再带电发烫，摘手套时硬掰也不会顶伤齿轮。断电前会先把拇指侧摆送回松开位。想连着弹下一首可取消勾选。"><input type="checkbox" id="autoOff" checked> 奏完失能：一结束就给全部舵机断电</label>
+          <label title="演奏一结束（自然奏完或手动停）就给全部舵机断电：手指自然松开、舵机不再带电发烫，摘手套时硬掰也不会顶伤齿轮。想连着弹下一首可取消勾选。"><input type="checkbox" id="autoOff" checked> 奏完失能：一结束就给全部舵机断电</label>
         </div>
         <p class="hint" style="margin-top:-2px">
           <b>闭环演奏</b>：总线舵机是有反馈的 —— 演奏中程序一直在读每根手指**实际在哪**。
@@ -577,7 +526,7 @@ pre#log .sys{color:#c9a5ff}
         <p class="hint" style="margin-top:-2px">
           <b>为什么结束必须断电</b>：演奏完了手指还带电按在琴键上，舵机一直顶着、发烫、互相较劲；
           而且演奏一结束人就要上手戴/摘手套，<b>带电的舵机被人手硬掰会顶伤齿轮</b>。
-          断电前会先把拇指侧摆送回松开位（趁带电才走得动）。下次点「开始演奏」会自动重新使能，不用回第 4 步。
+          下次点击「开始演奏」会重新使能。
           急停（■ 停止）那条路本来就断电。
         </p>
 
@@ -602,7 +551,7 @@ pre#log .sys{color:#c9a5ff}
             上半张是<b>曲子本身</b>（横轴时间、纵轴音高），下半张是<b>手套的动作</b>（一行一根<b>参与演奏</b>的手指）。
             同一根手指用同一种颜色，竖线是当前播放位置 —— 上下对齐看，就知道每个音是哪根手指按的。
             灰色的小块是手套来不及按、被丢掉的音（能按琴键的只有 5 根手指，保节奏优先）。
-            拇指侧摆那根轴整场不动，所以没有它的一行。
+
           </p>
         </div>
 
@@ -653,7 +602,7 @@ pre#log .sys{color:#c9a5ff}
           <text x="83" y="145" font-size="10" fill="#8b949e" text-anchor="middle" font-family="sans-serif">手掌</text>
         </svg>
         <div class="deplist" id="depList"></div>
-        <div id="latchRow" style="font-size:12px;color:var(--sub);text-align:center;margin-top:7px"></div>
+
         <div id="playSlotsNote" style="font-size:12px;text-align:center;margin-top:6px"></div>
       </div>
 
@@ -716,94 +665,23 @@ pre#log .sys{color:#c9a5ff}
 /* =============================================================================
  * PIANO_GLOVE 固件调试台 v2 —— 分页式
  * 协议: 115200 8N1, ASCII 文本命令以 \r\n 结尾, 回复按行返回, 行首 OK/ERR
- * 槽位: 0/1 拇指两轴 + 2食指 3中指 4无名指 5小指 → 舵机 ID 1~6
- *
- * ★★ 拇指那两根轴不是「两个可独立演奏的自由度」★★
- *   按下轴 press = 真的把拇指压到琴键上 —— **参与演奏**
- *   侧摆轴 latch = 只把拇指摆到能压到键的位置 —— **不参与演奏**，
- *                 使能到位后就停在那儿，演奏全程不动。
- * 哪根轴是哪根：出厂默认 slot0=按压、slot1=侧摆；实机不对就在第 4 步一键对调。
- * ⚠️ 对调只交换**角色**，绝不交换舵机 ID —— 校准是按槽位存的，
- *    换 ID 会让 A 槽位的校准数据发给 B 舵机（比"不演奏"更难查）。
+ * 固件槽 0..4，界面手指编号与舵机 ID 都是 1..5。
  * ========================================================================== */
+const SLOTS = Object.freeze(["拇指按压", "食指", "中指", "无名指", "小指"]);
+const AXES = SLOTS.length;
+const PLAY_SLOTS = Object.freeze(SLOTS.map((_, s) => s));
+const SERVO_IDS = Object.freeze(PLAY_SLOTS.map(s => s + 1));
+const ROLES = Object.freeze(SLOTS.map(() => "press"));
+const roleTag = () => '<span class="chip ok" style="font-size:11px">按压·演奏</span>';
+const ALL_FINGERS = (1 << AXES) - 1;
 
-/* 槽位名不要手写两份：**由角色推导**。
-   之前写死成"拇指侧压/拇指下压"，改一处漏一处，读数、图例、日志全是老口径。 */
-const FINGER_BASE = ["拇指", "拇指", "食指", "中指", "无名指", "小指"];
-const ROLE_DEFAULT = ["latch", "press", "press", "press", "press", "press"];
-function normalizeGloveRoles(value){return Array.isArray(value)&&value.join(',')===ROLE_DEFAULT.join(',')?value.slice():ROLE_DEFAULT.slice();}
-
-const ROLES = (function(){
-  try{
-    const v = String(localStorage.getItem("pg_roles") || "").split(",");
-    if(v.length === 6 && v.every(x => x === "press" || x === "latch")
-       && v.filter(x => x === "latch").length <= 1){const migrated=normalizeGloveRoles(v);localStorage.setItem("pg_roles",migrated.join(","));return migrated;}
-  }catch(e){}
-  return ROLE_DEFAULT.slice();
-})();
-
-const isLatch = s => ROLES[s] === "latch";
-const labelOf = s => (s < 2) ? (FINGER_BASE[s] + (isLatch(s) ? "侧摆" : "按压")) : FINGER_BASE[s];
-
-let SLOTS      = [];      // 6 个槽位的显示名（由 ROLES 推出来）
-let PLAY_SLOTS = [];      // 参与演奏的槽位（默认 [1,2,3,4,5]）
-let LATCH_SLOT = -1;      // 侧摆槽位（不参与演奏），默认 1
-function rederiveRoles(){
-  SLOTS      = [0,1,2,3,4,5].map(labelOf);
-  PLAY_SLOTS = [0,1,2,3,4,5].filter(s => ROLES[s] !== "latch");
-  LATCH_SLOT = ROLES.indexOf("latch");
+const isFiveAxisFirmware = info => window.PianoMotionProfiles?.isFiveAxisFirmware(info) === true;
+const fiveRows = rows => window.PianoMotionProfiles?.fiveRows(rows) === true;
+const fivePositions = line => window.PianoMotionProfiles?.fivePositions(line) ?? [];
+function readySlots(){
+  const rows = Object.values(S.slots);
+  return isFiveAxisFirmware(S.info) && fiveRows(rows) && rows.every(d => d.online === "1");
 }
-rederiveRoles();
-function saveRoles(){ try{ localStorage.setItem("pg_roles", ROLES.join(",")); }catch(e){} }
-
-/* 角色标记。放正文里的纯文字版（表格/日志）用 roleText，带颜色的用 roleTag。 */
-const roleText = s => (s < 2) ? (isLatch(s) ? "侧摆·不演奏" : "按压·演奏") : "按压·演奏";
-function roleTag(s){
-  return '<span class="chip ' + (isLatch(s) ? "" : "ok") + '" style="font-size:11px">' + roleText(s) + "</span>";
-}
-
-/* 对调拇指两轴的角色。**只动角色，不动 ID，也不动校准。**
-   为什么允许用户一键翻：舵机上贴的"按下/侧摆"是装配时按舵机臂方向标的，
-   和拇指真实往哪动是两回事。实机一眼就能看出来，别逼用户去改固件。 */
-function swapThumbRoles(){
-  const a = ROLES[0]; ROLES[0] = ROLES[1]; ROLES[1] = a;
-  saveRoles(); rederiveRoles();
-  return ROLES.slice();
-}
-
-/* ---------- 拇指侧摆的「使能位」----------
-   这个位置是**试出来的**，不是算出来的：每个人的手形、连杆长度、
-   拇指起始姿势都不一样，所以它存在本地，由用户在第 3C 步调好并记住。
-   它只在演奏开始的那一刻发一次 MOVE，之后就陪着不动了。 */
-/* 存成 "<槽位>:<位置>"，**不是光存位置**。
-   位置是"某根轴量程里的一个点"，量程是跟着槽位走的 —— 一旦用户把两轴角色对调，
-   侧摆变成了另一根舵机，旧位置在新量程里就是另一个含义（轻则摆不到位，重则顶死）。
-   所以取用时必须核对槽位，对不上就当没有。 */
-const LATCH_KEY = "pg_latch_pos", LATCH_ON_KEY = "pg_latch_on";
-function latchPos(){
-  if(LATCH_SLOT < 0) return null;
-  try{
-    const raw = String(localStorage.getItem(LATCH_KEY) || "").split(":");
-    if(raw.length !== 2) return null;
-    if(parseInt(raw[0], 10) !== LATCH_SLOT) return null;      // 侧摆换人了 → 旧值作废
-    const v = parseInt(raw[1], 10);
-    if(Number.isFinite(v) && v >= 0 && v <= 4095) return v;
-  }catch(e){}
-  return null;
-}
-function setLatchPos(v){
-  try{
-    v === null ? localStorage.removeItem(LATCH_KEY)
-               : localStorage.setItem(LATCH_KEY, LATCH_SLOT + ":" + v);
-  }catch(e){}
-}
-function latchAutoOn(){
-  try{ return localStorage.getItem(LATCH_ON_KEY) !== "0"; }catch(e){ return true; }
-}
-function setLatchAuto(on){
-  try{ localStorage.setItem(LATCH_ON_KEY, on ? "1" : "0"); }catch(e){}
-}
-const FKEYS = ["thumbSide","thumbPress","index","middle","ring","pinky"];
 const $  = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -834,16 +712,12 @@ class MockFirmware{
     this.profile  = full ? "SC09" : this.profile;   // 故意从错档位开始, 逼用户走一遍切档
     this.calibrated = 0; this.armed = 0; this.autoActive = 0;
     this.cal = {};
-    for(let s=0;s<6;s++)
-      this.cal[s] = {min:1023, standby:511, max:0, valid:0, press: s===0 ? "min" : "max", samples:0, last:511};
+    for(let s=0;s<AXES;s++)
+      this.cal[s] = {min:1023, standby:511, max:0, valid:0, press: "max", samples:0, last:511};
     /* 总线模型: bus 上现在挂着的舵机 ID 列表; spares = 还没编号的新舵机数量(出厂都是 1 号) */
     this.bus = [1];
-    this.spares = 5;
-    /* 槽位 -> 舵机 ID 的映射，默认就是 1..6。
-       必须**当成状态存起来**：编号流程的 bug 全表现为"这张表最后是错的"。
-       如果每次都硬编码成 id = s+1，这类 bug 在模拟模式下永远测不出来。
-       （这个坑踩过：[2,2,3,4,5,6] 那次，模拟全绿、实机坏掉） */
-    this.slotId = [1, 2, 3, 4, 5, 6];
+    this.spares = AXES - 1;
+    this.slotId = SERVO_IDS.slice();
     this.rateTimer = null;      // RATE_DONE 的异步定时器
     /* 让指定槽位"赖着不走"：POSALL 报的位置还停在待命位。
        自测用它造出「上一次动作没做完」的场景 —— 模拟里 MOVE 是瞬时的，
@@ -853,7 +727,7 @@ class MockFirmware{
        onAsync 是 Transport 在构造时接上的「异步出口」，全应用只有这一根线，
        接一次就一直有效；而 wizardReset() 会调 T.mock.reset(true)。
        一旦在这里清掉，RATE_DONE 就再也不会被吐出来，
-       现象是测速页一直转圈、最后超时报错。（这个坑踩过：4C 六项全挂） */
+       现象是测速页一直转圈、最后超时报错。 */
   }
   rng(){ return this.profile === "SC09" ? 1023 : 4095; }
   /* 「到位」容差 —— 必须和真固件 scs::posTol() 同一条公式（量程/164，下限 3）。
@@ -870,7 +744,7 @@ class MockFirmware{
     this.spares--; this.bus = [1]; return true;
   }
   moveTo(id, pos){
-    const s = id - 1, c = this.cal[s];
+    const s = this.slotOf(id), c = this.cal[s];
     if(!c) return;
     /* 「慢半拍」的伺服（只有自测会用 simLag() 打开它）：
        每条新命令才追上**上一条**命令的位置。真舵机一个半程要 ~90ms，
@@ -890,17 +764,17 @@ class MockFirmware{
      ⚠️ 界面上没有任何入口 —— 页面正常打开永远碰不到它。 */
   simLag(slots){
     this.lagSlots = slots || [];
-    for(let s = 0; s < 6; s++){ delete this.cal[s].report; delete this.cal[s].pending; }
+    for(let s = 0; s < AXES; s++){ delete this.cal[s].report; delete this.cal[s].pending; }
   }
   handle(cmd){
     const parts = String(cmd).trim().split(/\s+/);
     const v = (parts[0]||"").toUpperCase();
     const a = parts.slice(1);
     if(v === "HELP") return ["OK HELP INFO PROFILE POSALL AUTO ENROLL SCAN PING STATUS STATUS_ALL MAP SETDIR SETID CAL TORQUE ARM DISARM SAFE STANDBY PRESS RELEASE MOVE DEMO SWEEP RATE PRESET ECHO BUSINFO"];
-    if(v === "INFO") return ["OK INFO fw=PIANO_GLOVE_2 profile=" + this.profile + " range=" + this.rng() +
+    if(v === "INFO") return ["OK INFO fw=PIANO_GLOVE_2 axes=5 first_id=1 ver=2.2.5-mock profile=" + this.profile + " range=" + this.rng() +
       " pos_tol=" + this.tol() + " probed=1 ap=PIANO_GLOVE_TEST ip=192.168.4.1 calibrated=" + this.calibrated +
       " armed=" + this.armed + " auto_active=" + this.autoActive +
-      " enroll_active=0 enroll_next=1 enroll_temp=10 enroll_phase=OFF"];
+      " online=" + this.slotId.filter(id => this.present(id)).length + " sweep=0 enroll_active=0 enroll_next=1 enroll_temp=20 enroll_phase=OFF"];
     if(v === "PROFILE"){
       const n = (a[0]||"").toUpperCase();
       /* 不带参数 = 查询。真固件的 PROFILE 就是这样用的（见 cmdProfile）。
@@ -918,7 +792,7 @@ class MockFirmware{
            还留着 511 这种"SC09 时代"的中间值，行程会算出离谱的数字。 */
         if(changed){
           const mid = Math.floor(this.rng() / 2);
-          for(let s=0;s<6;s++)
+          for(let s=0;s<AXES;s++)
             Object.assign(this.cal[s], {min:mid, standby:mid, max:mid, valid:0, samples:0, last:mid});
         }
         const out = [];
@@ -949,7 +823,7 @@ class MockFirmware{
     }
     if(v === "STATUS_ALL"){
       const out = [];
-      for(let s=0;s<6;s++){
+      for(let s=0;s<AXES;s++){
         const id = this.slotId[s], c = this.cal[s], on = this.present(id);
         out.push("SLOT slot=" + s + " name=" + SLOTS[s] + " id=" + id + " online=" + (on?1:0) +
           (on ? " pos=" + (c.last??512) + " speed=0 load=0 voltage_raw=57 temperature=32 current=0" : "") +
@@ -960,18 +834,23 @@ class MockFirmware{
     }
     if(v === "MAP"){
       const s = +a[0], id = +a[1];
-      if(!this.cal[s] || id < 1 || id > 253) return ["ERR MAP usage_slot_id"];
+      if(!this.cal[s] || id !== s + 1) return ["ERR MAP usage_slot_id"];
       this.slotId[s] = id;
       return ["OK MAP slot=" + s + " id=" + id];
     }
     if(v === "SETDIR"){
       const s = +a[0], d = (a[1]||"").toLowerCase();
       if(!this.cal[s] || (d !== "max" && d !== "min")) return ["ERR SETDIR usage_slot_max_or_min"];
-      this.cal[s].press = d; return ["OK SETDIR slot=" + s + " press=" + d];
+      if(this.armed || this.autoActive) return ["ERR SETDIR busy"];
+      const c = this.cal[s];
+      c.press = d;
+      if(c.valid) c.standby = d === "min" ? c.max : c.min;
+      return ["OK SETDIR slot=" + s + " press=" + d];
     }
     if(v === "SETID"){
       const o = +a[0], n = +a[1];
       if((a[2]||"").toUpperCase() !== "CONFIRM") return ["ERR SETID usage_old_new_CONFIRM_[slot]"];
+      if(!SERVO_IDS.includes(n) || (a.length >= 4 && +a[3] !== n - 1)) return ["ERR SETID mapping"];
       if(!this.present(o)) return ["ERR SETID old_not_found"];
       if(this.present(n))  return ["ERR SETID new_id_occupied"];
       this.bus = this.bus.map(i => i === o ? n : i);
@@ -991,16 +870,16 @@ class MockFirmware{
       const sub = (a[0]||"").toUpperCase();
       if(sub === "STATUS"){
         const out = []; let done = 0;
-        for(let s=0;s<6;s++){ const c = this.cal[s];
+        for(let s=0;s<AXES;s++){ const c = this.cal[s];
           out.push("CAL slot=" + s + " name=" + SLOTS[s] + " id=" + this.slotId[s] + " min=" + c.min + " standby=" + c.standby +
             " max=" + c.max + " valid=" + c.valid + " press=" + c.press);
           if(c.valid) done++;
         }
-        out.push("OK CAL count=" + done + " complete=" + (done === 6 ? 1 : 0));
+        out.push("OK CAL count=" + done + " complete=" + (done === AXES ? 1 : 0));
         return out;
       }
       if(sub === "CLEAR"){
-        for(let s=0;s<6;s++){ const c = this.cal[s]; c.min = this.rng(); c.standby = Math.floor(this.rng()/2);
+        for(let s=0;s<AXES;s++){ const c = this.cal[s]; c.min = this.rng(); c.standby = Math.floor(this.rng()/2);
           c.max = 0; c.valid = 0; c.samples = 0; c.last = c.standby; }
         this.calibrated = 0; this.armed = 0; return ["OK CAL CLEAR torque=off"];
       }
@@ -1008,25 +887,29 @@ class MockFirmware{
         const s = +a[1];
         if(!this.cal[s]) return ["ERR CAL CAPTURE usage_slot_MIN_STANDBY_MAX"];
         if(!this.present(this.slotId[s])) return ["ERR CAL CAPTURE servo_read_failed"];
-        Object.assign(this.cal[s], {min:+a[2], standby:+a[3], max:+a[4], valid:1});
+        const [lo,rest,hi] = a.slice(2).map(Number);
+        if(this.armed || this.autoActive || a.length !== 5 || ![lo,rest,hi].every(p => Number.isInteger(p) && p >= 0 && p <= this.rng()) ||
+           lo === hi || !(lo < hi ? rest >= lo && rest <= hi : rest >= lo || rest <= hi)) return ["ERR CAL CAPTURE invalid"];
+        this.calibrated = 0;
+        Object.assign(this.cal[s], {min:lo, standby:rest, max:hi, valid:1});
         return ["OK CAL CAPTURE slot=" + s];
       }
       if(sub === "AUTO"){
         const mode = (a[1]||"STATUS").toUpperCase();
         if(mode === "START"){
-          const miss = [0,1,2,3,4,5].find(s => !this.present(this.slotId[s]));
+          const miss = PLAY_SLOTS.find(s => !this.present(this.slotId[s]));
           if(miss !== undefined)
             return ["ERR CAL AUTO feedback_missing_slot=" + miss + "_id=" + this.slotId[miss] + " fix_ids_or_wiring_first"];
-          this.autoActive = 1;
+          this.autoActive = 1; this.calibrated=0; this.armed=0;
           const mid = Math.floor(this.rng() / 2);
-          for(let s=0;s<6;s++){ Object.assign(this.cal[s], {samples:0, min:mid, max:mid, standby:mid}); }
+          for(let s=0;s<AXES;s++){ Object.assign(this.cal[s], {samples:0, min:mid, max:mid, standby:mid, valid:0}); }
           return ["OK CAL AUTO START"];
         }
         if(mode === "FINISH"){
           this.autoActive = 0;
-          for(let s=0;s<6;s++){
+          for(let s=0;s<AXES;s++){
             const c = this.cal[s];
-            if(c.samples > 3 && c.max > c.min){
+            if(c.samples && c.max > c.min){
               c.valid = 1;
               // ⚠️ 静止位 = **松开端**，不是量程中点。
               // 真固件 glove.cpp 的 autoFinish() 就是这条语义。
@@ -1040,7 +923,7 @@ class MockFirmware{
         }
         if(mode === "CANCEL"){ this.autoActive = 0; return ["OK CAL AUTO CANCEL torque=off"]; }
         const out = [];
-        for(let s=0;s<6;s++){ const c = this.cal[s];
+        for(let s=0;s<AXES;s++){ const c = this.cal[s];
           out.push("CAL_AUTO slot=" + s + " samples=" + c.samples + " min=" + c.min + " max=" + c.max + " last=" + c.last); }
         out.push("OK CAL AUTO STATUS active=" + this.autoActive);
         return out;
@@ -1049,7 +932,7 @@ class MockFirmware{
         // 把静止位对齐到「松开端」—— 与真固件 glove::snapStandby() 同语义。
         // 只修"明显跑偏"的（离松开端超过量程的 1/4），避免动到有意留的偏移。
         let mask = 0;
-        for(let s=0;s<6;s++){
+        for(let s=0;s<AXES;s++){
           const c = this.cal[s];
           if(!c.valid) continue;
           const want = (c.press === "min") ? c.max : c.min;
@@ -1060,7 +943,7 @@ class MockFirmware{
                 " standby_moved_to_release_end"];
       }
       if(sub === "SAVE"){
-        const bad = [0,1,2,3,4,5].find(s => !this.cal[s].valid);
+        const bad = PLAY_SLOTS.find(s => !this.cal[s].valid);
         if(bad !== undefined) return ["ERR CAL incomplete_slot=" + bad];
         this.calibrated = 1; return ["OK CAL SAVE calibrated=1"];
       }
@@ -1071,7 +954,7 @@ class MockFirmware{
       if(on !== 0 && on !== 1) return ["ERR TORQUE usage_slot_or_id_0_or_1"];
       return ["OK TORQUE target=" + (a[0]===undefined?0:a[0]) + " enabled=" + on];
     }
-    if(v === "ARM"){ if(!this.calibrated) return ["ERR ARM calibration_incomplete"]; this.armed = 1; return ["OK ARM armed=1"]; }
+    if(v === "ARM"){ if(!this.calibrated || !this.slotId.every((id,s)=>id===s+1 && this.present(id) && this.cal[s].valid)) return ["ERR ARM calibration_incomplete"]; this.armed = 1; return ["OK ARM armed=1"]; }
     if(v === "DISARM"){ this.armed = 0; return ["OK DISARM armed=0"]; }
     if(v === "SAFE"){ this.armed = 0; return ["OK SAFE torque=off armed=0"]; }
     if(v === "STANDBY"){ if((a[0]||"").toUpperCase() !== "CONFIRM") return ["ERR STANDBY requires_CONFIRM"];
@@ -1079,12 +962,13 @@ class MockFirmware{
     if(v === "PRESS" || v === "RELEASE"){
       if(!this.armed) return ["ERR " + v + " motion_not_armed"];
       const s = +a[0], c = this.cal[s];
-      if(c) this.moveTo(s+1, v === "PRESS" ? (c.press === "min" ? c.min : c.max) : c.standby);
+      if(!c) return ["ERR slot"]; this.moveTo(this.slotId[s], v === "PRESS" ? (c.press === "min" ? c.min : c.max) : c.standby);
       return ["OK " + v + " slot=" + (a[0]||0)];
     }
     if(v === "MOVE"){
       if(!this.armed) return ["ERR MOVE motion_not_armed"];
       const id = +a[0], pos = +a[1];
+      if(!SERVO_IDS.includes(id)) return ["ERR MOVE id"];
       // 和真固件同一条安全闸：目标位置必须落在该槽位校准出的区间内。
       // MOVE 是唯一能直接指定**原始位置**的命令，最容易撞限位 ——
       // 界面曾经硬编码 MOVE 1 200，而那块舵机的区间是 [2091,2600]：
@@ -1112,9 +996,10 @@ class MockFirmware{
       if(a.length === 0) return ["OK RATE active=0 done=0/0 half_ms=0.0 slow_ms=0.0 lost=0"];
 
       const raw0  = (a[0]||"").toUpperCase();
-      const mask  = raw0 === "ALL" || raw0 === "0" ? 0x3F
+      const mask  = raw0 === "ALL" || raw0 === "0" ? ALL_FINGERS
                   : raw0.startsWith("0X") ? (parseInt(raw0.slice(2), 16) || 0)
-                  : (parseInt(raw0, 10) && parseInt(raw0, 10) >= 1 && parseInt(raw0, 10) <= 6 ? (1 << (parseInt(raw0, 10) - 1)) : 0);
+                  : (parseInt(raw0, 10) && parseInt(raw0, 10) >= 1 && parseInt(raw0, 10) <= AXES ? (1 << (parseInt(raw0, 10) - 1)) : 0);
+      if(!mask || (mask & ~ALL_FINGERS)) return ["ERR RATE invalid_mask"];
       const speed = parseInt(a[1] || "0", 10) || 0;
       const depth = parseInt(a[3] || "100", 10) || 100;
       const cyc   = parseInt(a[4] || "3", 10) || 3;
@@ -1124,10 +1009,10 @@ class MockFirmware{
            单程耗时 ≈ 22 ms 固定开销（通信往返 + 起停加减速）
                     + 行程 / 6.6   （6.6 计数/ms ≈ 空载 0.10s/60° 换算）
          行程取**选中槽位里最大的那根**：多根同步跑的时候，最慢的那根决定整体。
-         实测对照（5 根一起，满行程）：100% -> 100.5ms(4.97Hz)，
+         历史拟合参考（非本版实测）：100% -> 100.5ms(4.97Hz)，
          60% -> 69.6ms(7.18Hz)，和这个模型差在 1~2 ms 以内。 */
       let spanMax = 0;
-      for(let s = 0; s < 6; s++){
+      for(let s = 0; s < AXES; s++){
         if(!((mask >> s) & 1)) continue;
         const c = this.cal[s];
         if(!c || !c.valid) continue;
@@ -1154,10 +1039,10 @@ class MockFirmware{
               " speed=" + speed + " acc=0 depth=" + depth + " cycles=" + cyc];
     }
     if(v === "POSALL"){
-      /* 一帧读回全部槽位的位置 —— 真固件用 syncReadPos 一帧问、6 条回包。
-         一律**按槽位下标**给 6 个数，读不到的写 -1（和真固件同一约定）。 */
+      /* 一帧读回全部槽位的位置 —— 真固件用 syncReadPos 一帧问、5 条回包。
+         一律**按槽位下标**给 5 个数，读不到的写 -1（和真固件同一约定）。 */
       const out = [];
-      for(let s = 0; s < 6; s++){
+      for(let s = 0; s < AXES; s++){
         const id = this.slotId[s], c = this.cal[s];
         if(!this.present(id) || !c){ out.push(-1); continue; }
         /* report = 伺服**实际**在的位置（moveTo 维护）；它和 last（最后下发的
@@ -1169,11 +1054,11 @@ class MockFirmware{
     }
     if(v === "ENROLL"){
       const sub = (a[0]||"STATUS").toUpperCase();
-      if(sub === "START") return ["OK ENROLL START active=1 next=1 temp=10 phase=WAIT_EMPTY requirement=first_1_to_10_then_add_id1_as_2_to_6_then_10_to_1"];
+      if(sub === "START") return ["OK ENROLL START active=1 next=1 temp=20 phase=WAIT_EMPTY"];
       if(sub === "STOP")  return ["OK ENROLL STOP active=0 next=1 torque=off"];
       return ["OK ENROLL STATUS active=0 next=1 phase=OFF last=inactive"];
     }
-    if(v === "AUTO") return ["AUTO_BEGIN ids=1-6 attempts=3", "AUTO_ID id=1 pings=3 identity=1 type=" + this.profile,
+    if(v === "AUTO") return ["AUTO_BEGIN ids=1-5 attempts=3", "AUTO_ID id=1 pings=3 identity=1 type=" + this.profile,
       "AUTO_PROFILE name=" + this.profile + " found=" + this.bus.length + " ids=" + this.bus.join(",") + " missing=none unstable=none",
       "AUTO_RESULT profile=" + this.profile + " found=" + this.bus.length + " ready=1 action=none",
       "OK AUTO profile=" + this.profile + " ready=1 range=" + this.rng()];
@@ -1232,6 +1117,66 @@ const SIM_ENABLED = /(?:^|[?&])sim=1(?:&|$)/.test(location.search);
    排成长队 —— 声音当场就响，动作却要等几百毫秒，越到后段落后越多。
    攒 40ms 再一起发，N 次往返变 1 次；对人眼来说 40ms 的滞后本来就分辨不出。 */
 const FIRE_TICK_MS = 40;
+
+// Refuse commands until the current serial session explicitly reports the five-key protocol.
+// Protocol min/max are sorted encoder values. Only press selects the direction.
+function linearCalibration(d, range){
+  if(!d || !["min","max"].includes(d.press) || ![1023,4095].includes(range)) return false;
+  const values = [d.min, d.standby, d.max];
+  return d.valid === "1" && d.wrap !== "1" &&
+    values.every(v => /^\d+$/.test(String(v)) && +v <= range) &&
+    +d.min < +d.max && +d.standby >= +d.min && +d.standby <= +d.max;
+}
+function hardwareReady(){
+  return readySlots() && S.info.calibrated === "1" &&
+    PLAY_SLOTS.every(s => linearCalibration(S.slots[s], +S.info.range));
+}
+function permitCommand(cmd){
+  const command = String(cmd).trim().toUpperCase();
+  if (/[\r\n]/.test(command)) return false;
+  if (/^(INFO|HELP|SAFE|DISARM|RATE STOP|ENROLL STOP|CAL AUTO CANCEL|SWEEP STOP)$/.test(command)) return true;
+  if (!T.connected || !isFiveAxisFirmware(S.info)) return false;
+  const [verb, first, second, ...more] = command.split(/\s+/);
+  if (verb === "MAP") return PLAY_SLOTS.includes(+first) && +second === +first + 1;
+  if (verb === "SETID") return SERVO_IDS.includes(+second) && more[0] === "CONFIRM" && +more[1] === +second - 1;
+  if (verb === "SETDIR") return /^SETDIR [0-4] (MIN|MAX)$/.test(command) && !S.playing && S.info.armed === "0" && S.info.auto_active === "0";
+  if (verb === "PRESS" || verb === "RELEASE") {
+    if (!PLAY_SLOTS.includes(+first)) return false;
+  }
+  if (verb === "MOVE" && !SERVO_IDS.includes(+first)) return false;
+  if (verb === "CAL" && first === "CAPTURE" && !PLAY_SLOTS.includes(+second)) return false;
+  if (verb === "TORQUE") return (first === "0" || SERVO_IDS.includes(+first)) && (second === "0" || hardwareReady());
+  if (verb === "BENCH" && first === "MOVE") return SERVO_IDS.includes(+second) && hardwareReady();
+  if (verb === "BENCH" && first === "GROUP") {
+    return more.length === AXES + 1 && Number.isInteger(+second) && +second > 0 &&
+      +second <= ALL_FINGERS && hardwareReady();
+  }
+  if (command === "CAL SAVE" || command === "CAL AUTO START") return readySlots();
+  if ((verb === "RATE" || verb === "SWEEP") && first) {
+    const selector = first === "ALL" || first === "0" ||
+      (/^0X[0-9A-F]+$/.test(first) ? +first > 0 && +first <= ALL_FINGERS : SERVO_IDS.includes(+first));
+    if (!selector) return false;
+  }
+  if ((verb === "ARM" && first !== "CHECK") || ["MOVE","PRESS","RELEASE","DEMO"].includes(verb) ||
+      (verb === "RATE" || verb === "SWEEP") && first) return hardwareReady();
+  return true;
+}
+function resetDeviceState(){
+  S.actionEpoch++;
+  T._q.length=0;
+  if (T._qTimer) { clearTimeout(T._qTimer); T._qTimer=null; }
+  if (S.playing) stopPlay(true);
+  S.info={}; S.slots={}; S.calSamples={}; S.needArm=true;
+  S.pos=[]; S.tgt=[]; S.tgtAt=[];
+  if (calTimer) { clearInterval(calTimer); calTimer=null; }
+  if (S.wizard.detected != null) {
+    S.wizard.detected=null;
+    S.wizard.phase="need-plug";
+    renderWizard();
+  }
+  $("#btnCalSave").disabled=true;
+  renderSlots(); renderTest(); renderCalTable({}); refreshChips();
+}
 
 class Transport{
   constructor(){
@@ -1323,7 +1268,9 @@ class Transport{
   }
   /* 桥已经连上了 —— 页面这边把状态对齐并开始长轮询 */
   attachBridge(st){
-    const first = !this.connected || this.mode !== "bridge";
+    const first = !this.connected || this.mode !== "bridge" || this.portName !== st.port || this.attachedAt !== st.connectedAt;
+    if(first) resetDeviceState();
+    this.attachedAt = st.connectedAt; this._noteBridge(st);
     this.mode = "bridge";
     this.connected = true;
     this.portName = st.port || this.portName;
@@ -1333,6 +1280,7 @@ class Transport{
   }
   detachBridge(){
     this.connected = false; this.mode = "none"; this.portName = null;
+    resetDeviceState();
     clearTimeout(this._pollT);
   }
   /* 长轮询：把固件主动吐的行（RATE_DONE 这类）实时拉回来。
@@ -1359,6 +1307,7 @@ class Transport{
   /* ---------- 浏览器原生串口（降级用） ---------- */
   async connectWebSerial(baud){
     if(!("serial" in navigator)) throw new Error("这个浏览器没有串口 API（请用电脑版 Chrome/Edge，或者直接跑 start-debug.bat 走本地桥）");
+    resetDeviceState();
     this.port = await navigator.serial.requestPort();
     await this.port.open({baudRate: baud || 115200});
     this.mode = "ws"; this.connected = true;
@@ -1391,6 +1340,7 @@ class Transport{
 
   async disconnect(){
     this.connected = false;
+    resetDeviceState();
     clearTimeout(this._pollT);
     /* 断开时把没发出去的命令丢掉 —— 带着它们去连下一个口是错的 */
     this._q.length = 0;
@@ -1418,7 +1368,37 @@ class Transport{
      - 收到第一行后, 只要安静 quietMs 毫秒就认为回复结束并立刻返回（不再死等 timeoutMs）
      - 结果计时写进 T.last: {first=首字节往返ms, ms=整条回复耗时, lines=行数}
        first 就是「命令往返延迟」, 决定演奏能跑多快 */
-  send(cmd, timeoutMs = 2500, quietMs = 140){
+  async send(cmd, timeoutMs = 2500, quietMs = 140){
+    if (/^(SAFE|DISARM)$/i.test(String(cmd).trim())) {
+      S.actionEpoch++;
+      this._q.length=0;
+    }
+    if (!permitCommand(cmd)) {
+      const reason="ERR 五指固件、映射或校准状态未确认，命令已拦截";
+      logLine(reason, "err");
+      return [reason];
+    }
+    const identity = this.attachedAt;
+    const result = await this._exchange(cmd, timeoutMs, quietMs);
+    if (identity !== this.attachedAt || !this.connected) return [];
+    if (String(cmd).trim().toUpperCase() === "INFO") {
+      const info = kv(result.find(line => /^OK INFO /.test(line)) || "");
+      if (!isFiveAxisFirmware(info)) {
+        resetDeviceState();
+        $("#connMsg").className = "msg err";
+        $("#connMsg").textContent = "五指固件未确认，禁止动作。请核对 axes=5、first_id=1 后重新连接。";
+        scanUI("bad", "五指固件未确认", $("#connMsg").textContent);
+        return ["ERR incompatible_firmware"];
+      }
+      S.info = info;
+    } else if (String(cmd).trim().toUpperCase() === "STATUS_ALL") {
+      const rows = result.filter(line => /^SLOT /.test(line)).map(kv);
+      S.slots = fiveRows(rows) ? Object.fromEntries(rows.map(row=>[row.slot,row])) : {};
+      if (S.playing && !hardwareReady()) stopPlay(true);
+    }
+    return result;
+  }
+  _exchange(cmd, timeoutMs, quietMs){
     logLine("→ " + cmd, "pl");
     const t0 = performance.now();
     if(this.mode === "sim"){
@@ -1493,10 +1473,11 @@ class Transport{
        · send() 每次都写一行日志 —— 演奏中每秒 25 次会把日志刷爆、拖垮 rAF；
        · send() 会把 _sending 立起来，长轮询（RATE_DONE / BOOT 这类异步行）全被让路。
      所以这里自己走一趟，只把 **POSALL 之外的行**还给正常通路（日志 + 异步行消费者），
-     POSALL 自己吃掉。返回：按**槽位下标**的 6 个位置，读不到写 -1；没读到就返回 null。 */
+     POSALL 自己吃掉。返回：按**槽位下标**的 5 个位置，读不到写 -1；没读到就返回 null。 */
   async pollPos(){
     try{
       if(this.mode === "sim") return this._parsePosAll(this.mock.handle("POSALL"));
+      if(this.mode === "ws") return this._parsePosAll(await this.send("POSALL", 600, 8));
       if(this.mode !== "bridge") return null;
       const j = await this.bridgePost("/api/send",
         {cmd:"POSALL", timeoutMs:600, quietMs:8, since:this.seq});
@@ -1515,9 +1496,8 @@ class Transport{
     const arr = Array.isArray(lines) ? lines : [lines];
     const line = arr.find(l => /^OK POSALL\b/.test(l));
     if(!line) return null;
-    /* 只取前 6 个数：固件在没读到任何槽位时会补一句 online=0 */
-    const nums = line.replace(/^OK POSALL\s*/, "").trim().split(/\s+/).slice(0, 6).map(Number);
-    return (nums.length === 6 && nums.every(n => Number.isFinite(n))) ? nums : null;
+    const nums = fivePositions(line);
+    return nums.length === AXES ? nums : null;
   }
   /* 只发不等 —— 演奏时用, 避免被固件延迟卡住。
      但**不是立刻发**：命令先进队列，由 flush() 合并成一批。
@@ -1529,6 +1509,8 @@ class Transport{
      于是越到曲子后段动作落后越多。
      合成一批后：N 次往返 → 1 次，串口也从 N 次写 → 1 次写。 */
   fire(cmd){
+    if (!permitCommand(cmd)) return;
+    if (cmd === 'SAFE') this._q.length = 0;
     if(this.mode === "sim"){ this.mock.handle(cmd); return; }
     /* 没连上就别攒 —— 攒几万条只会白吃内存，而且一条也发不出去 */
     if(this.mode !== "bridge" && this.mode !== "ws") return;
@@ -1547,6 +1529,7 @@ class Transport{
      port 会直接抛错，队列也会乱序。 */
   flush(){
     if(this._qTimer){ clearTimeout(this._qTimer); this._qTimer = null; }
+    this._q = this._q.filter(permitCommand);
     if(!this._q.length) return;
     this._lastFlush = performance.now();
     if(this.mode === "bridge"){
@@ -1584,7 +1567,7 @@ if(SIM_ENABLED){ T.mode = "sim"; }
 
 /* ======================= 全局状态 ======================= */
 const S = {
-  info:{}, slots:{}, found:[],
+  info:{}, slots:{}, found:[], actionEpoch:0,
   wizard:{ assigned:[], phase:"need-plug", detected:null },
   calSamples:{},
   midi:null, plan:null, notes:null,
@@ -1593,8 +1576,7 @@ const S = {
   sndLead:0,              // 本次演奏的声卡补偿量（毫秒）；开场定住，中途不改
   sndAttack:0.5,          // 本次演奏的起音点：声音落在手指行程的百分之多少（0~0.9）
   pollTimer:null,
-  latchApplied:false,     // 本次演奏有没有真的把侧摆摆过去（停止时决定要不要送回位）
-  latchTouched:false,     // 用户动过使能位滑块没有（没动过就跟随已记住的值）
+
   needArm:false,          // 刚被「奏完失能」断过电：下次演奏必须重新 ARM。
                           // 为什么要这个标记：S.info.armed 是发 INFO 查来的（不是本地记账），
                           // 断电到下次查询之间它是**旧值**，光看它会以为还使能着 ——
@@ -1622,25 +1604,23 @@ function refreshChips(){
     : "未连接";
   $("#cConn").className = "chip " + (T.connected ? "ok" : "bad");
   const on = Object.values(S.slots).filter(d=>d.online === "1").length;
-  $("#cOnline").textContent = "舵机 " + (Object.keys(S.slots).length ? on + "/6" : "—/6");
-  $("#cOnline").className = "chip" + (on === 6 ? " ok" : (Object.keys(S.slots).length ? " warn" : ""));
+  $("#cOnline").textContent = "舵机 " + (Object.keys(S.slots).length ? on + "/5" : "—/5");
+  $("#cOnline").className = "chip" + (on === AXES ? " ok" : (Object.keys(S.slots).length ? " warn" : ""));
   $("#cCal").textContent = S.info.calibrated === "1" ? "已校准" : "未校准";
   $("#cCal").className = "chip " + (S.info.calibrated === "1" ? "ok" : "");
   $("#cArm").textContent = S.info.armed === "1" ? "已使能" : "未使能";
   $("#cArm").className = "chip " + (S.info.armed === "1" ? "ok" : "");
 
-  /* 参与演奏的手指数：拇指只有"按压"那根轴算，侧摆只负责到位。
-     这个数就是「这首曲子最多能有几个音同时响」的硬上限，摆在顶栏上一眼可见。 */
+
   const fp = $("#cFingers");
   if(fp){
     fp.textContent = "演奏 " + PLAY_SLOTS.length + " 指";
-    fp.title = "参与演奏：" + PLAY_SLOTS.map(s => SLOTS[s]).join("、")
-             + (LATCH_SLOT >= 0 ? "　·　" + SLOTS[LATCH_SLOT] + " 只做使能、不参与演奏" : "");
+    fp.title = "参与演奏：" + PLAY_SLOTS.map(s => SLOTS[s]).join("、");
   }
 
   const doneAssign = S.wizard.assigned.length;
-  setBadge("#bAssign", doneAssign >= 6 ? "" : String(doneAssign) + "/6");
-  setBadge("#bCal", S.info.calibrated === "1" ? "" : (on === 6 ? "!" : ""), on === 6 ? "warn" : "");
+  setBadge("#bAssign", doneAssign >= AXES ? "" : String(doneAssign) + "/5");
+  setBadge("#bCal", S.info.calibrated === "1" ? "" : (on === AXES ? "!" : ""), on === AXES ? "warn" : "");
   setBadge("#bTest", S.info.calibrated === "1" && S.info.armed !== "1" ? "!" : "");
   updateGates();
 }
@@ -1651,7 +1631,7 @@ function setBadge(sel, txt, cls){
 }
 /* 未满足前置条件时, 用「闸门」盖住后续页面 */
 function updateGates(){
-  const conn = T.connected;
+  const conn = T.connected && isFiveAxisFirmware(S.info);
   const need = (st, gateSel, bodySel) => {
     $(gateSel).style.display = st ? "none" : "block";
     $(bodySel).style.display = st ? "block" : "none";
@@ -1661,12 +1641,12 @@ function updateGates(){
   need(conn, "#cal2Gate", "#cal2Body");
   const simBus = $("#simBusRow");
   if(simBus) simBus.style.display = conn && isSim() ? "flex" : "none";
-  const calOk = S.info.calibrated === "1";
+  const calOk = hardwareReady();
   need(conn && calOk, "#testGate", "#testBody");
   need(conn && calOk, "#latGate",  "#latBody");
   need(conn && calOk, "#rtGate",   "#rtBody");
   need(conn && calOk, "#playGate", "#playBody");
-  need(conn && calOk, "#latchGate", "#latchBody");
+
 }
 
 /* ======================= 分页路由 ======================= */
@@ -1714,15 +1694,16 @@ let bridgeWatch = null, attachPending = false;
 async function onBridgeUp(st){
   const fresh = T.attachBridge(st);
   refreshChips();
-  if(st.firmwareRecognized===false){stopPolling();scanUI("bad",(st.port||"")+"已连接 · 固件未识别",st.error||"未收到有效 INFO 应答，请更新主控固件。");return;}
-  if(!fresh) return;
+  if(st.firmwareRecognized===false){stopPolling();resetDeviceState();scanUI("bad",(st.port||"")+"已连接 · 固件未识别",st.error||"未收到有效 INFO 应答，请更新主控固件。");return;}
+  if(!fresh && isFiveAxisFirmware(S.info)) return;
   scanUI("ok", "已连接 " + (T.portName || ""), "串口开在本机的 bridge 里，页面只发 HTTP。");
   $("#bridgeDown").style.display = "none";
   $("#btnBridgeDown").style.display = "";
   $("#connMsg").className = "msg ok";
   $("#connMsg").innerHTML = "已连接：<b>" + esc(T.portName || "") + "</b> · " + (st.baud || BAUD) + " bps";
   logLine("已连接 " + (T.portName || "") + "（本地桥自动选择）", "sys");
-  await refreshInfo();
+  if(!await refreshInfo()) return;
+  await refreshSlots(true);
   startPolling();
 }
 /* 桥在但没连上串口 —— 把原因摊开说，别让人干等 */
@@ -1789,7 +1770,7 @@ $("#btnConn").onclick = async () => {
     await T.connectSim();
     $("#connMsg").className = "msg ok";
     $("#connMsg").textContent = "已连接：自测用假固件";
-    refreshChips(); await refreshInfo(); startPolling(); return;
+    refreshChips(); if(await refreshInfo()){await refreshSlots(true);startPolling();} return;
   }
   if(T.mode === "ws"){                           // 已降级到浏览器直连，这个按钮就重连它
     return connectWebSerial();
@@ -1832,7 +1813,7 @@ async function connectWebSerial(){
     $("#connMsg").className = "msg ok";
     $("#connMsg").innerHTML = "已连接：<b>浏览器直连</b> · " + baud + " bps";
     logLine("已连接（Web Serial 直连）", "sys");
-    refreshChips(); await refreshInfo(); startPolling();
+    refreshChips(); if(await refreshInfo()){await refreshSlots(true);startPolling();}
   }catch(e){
     $("#connMsg").className = "msg err";
     $("#connMsg").textContent = "连接失败：" + e.message;
@@ -1843,7 +1824,7 @@ async function connectWebSerial(){
 async function refreshInfo(){
   const lines = await T.send("INFO", 3000);
   const line = lines.find(l => l.startsWith("OK INFO"));
-  if(!line) return;
+  if(!line) return false;
   S.info = kv(line);
   /* 板子说自己使能着，就把「待重新使能」这个本地标记撤掉 ——
      断电标记唯一的用途是补上"查询还没回来"那几百毫秒的盲区，
@@ -1851,6 +1832,7 @@ async function refreshInfo(){
   if(S.info.armed === "1") S.needArm = false;
   renderInfoKv();
   refreshChips();
+  return true;
 }
 
 /* 档位显示：STS3032 和 SC09 都是**受支持的**两套舵机，不能再像以前那样
@@ -1909,7 +1891,7 @@ function startPolling(){
     if(!T.connected){ bridgeRecover(); return; }
     const alive = await refreshSlots(true);
     if(!alive) { bridgeRecover(); return; }
-    if(S.info.calibrated !== "1") await refreshInfo();
+    if(!S.playing) await refreshInfo();
   }, 3000);
 }
 function stopPolling(){ if(S.pollTimer) clearInterval(S.pollTimer); S.pollTimer = null; }
@@ -1944,7 +1926,7 @@ function bridgeRecover(){
 /* 编号进度必须能跨刷新/断线活下来 —— 否则拔一次线就得从 1 号重来，
    用户实测反馈就是「既然可以继续编号」。存 localStorage，键带版本号，
    以后改结构直接换键，不会读到不兼容的旧值。 */
-const WIZ_KEY = "pg.wizard.v2";
+const WIZ_KEY = "pg.wizard.five.id1.v1";
 /* boot 期间会先 renderWizard() 一次（那时 S.wizard 还是空的）——
    如果那次也落盘，就会在恢复进度之前先把存档清成空，等于没存。
    所以落盘要等 restoreWizard 跑完才允许。 */
@@ -1962,11 +1944,9 @@ function wizardLoad(){
     if(!raw) return null;
     const v = JSON.parse(raw);
     if(!v || !Array.isArray(v.assigned)) return null;
-    const assigned = v.assigned.filter(n => Number.isInteger(n) && n >= 1 && n <= 6).sort((a,b)=>a-b);
-    /* 只接受"从 1 开始的连续前缀" —— 断线期间可能写进过脏值，
-       不连续的进度宁可丢掉，也不能让确认按钮对着错误的目标号。 */
-    for(let i=0;i<assigned.length;i++) if(assigned[i] !== i+1) return null;
-    const phase = v.phase === "done" ? "done" : (assigned.length ? "need-unplug" : "need-plug");
+    const assigned = v.assigned;
+    if (assigned.length > AXES || !assigned.every((id,i) => id === SERVO_IDS[i])) return null;
+    const phase = assigned.length === AXES ? "done" : (assigned.length ? "need-unplug" : "need-plug");
     return {assigned, phase, detected:null};
   }catch(e){ return null; }
 }
@@ -1992,7 +1972,7 @@ function renderWizard(){
   const target = w.assigned.length + 1;
   const doneAll = w.phase === "done";
 
-  $("#assignDots").innerHTML = Array.from({length:6}, (_,i) => {
+  $("#assignDots").innerHTML = Array.from({length:AXES}, (_,i) => {
     const n = i + 1;
     const cls = w.assigned.includes(n) ? "done" : (!doneAll && n === target ? "cur" : "");
     return '<span class="dot ' + cls + '">' + n + "</span>";
@@ -2036,13 +2016,16 @@ $("#btnDetect").onclick = async () => {
   S.found = found;
   const target = w.assigned.length + 1;
   const sorted = found.slice().sort((a, b) => a - b);
-  /* 六个都在线、编号正好是 1~6 —— 这是"已经编好了"，不是"同 ID 抢答"。
+  /* 五个都在线、编号正好是 1~5 —— 这是"已经编好了"，不是"同 ID 抢答"。
      原来这种情况被塞进 found.length>1 那条分支，提示写的是"多个同 ID 的舵机会
      互相抢答"，还把确认按钮永久置灰。用户实测就是被这句话卡住的。 */
-  const alreadyNumbered = sorted.length === 6 && sorted.every((v, i) => v === i + 1);
+  const alreadyNumbered = sorted.length === AXES && sorted.every((v, i) => v === i + 1);
   const distinct = sorted.every((v, i) => i === 0 || v !== sorted[i - 1]);
 
-  if(found.length === 0){
+  if(found.length === 0 && wasUnplugPhase){
+    w.phase="need-plug";w.detected=null;
+    wizSay("ok","已确认总线为空。请插入下一只舵机后重新检测。");
+  }else if(found.length === 0){
     w.phase = "need-plug";
     w.detected = null;
     /* 原来这里写的是「总线是空的 ✔」—— 一个绿色对勾。可用户当时明明插着舵机，
@@ -2052,10 +2035,10 @@ $("#btnDetect").onclick = async () => {
       "<b>③</b> 刚上电时舵机要做自检，等 2 秒再点一次。<br>" +
       "<span style='opacity:.75'>读不到不等于编号错，这一步只是「没人应答」。</span>");
   }else if(alreadyNumbered){
-    w.assigned = [1, 2, 3, 4, 5, 6];
+    w.assigned = SERVO_IDS.slice();
     w.detected = null;
     w.phase = "done";
-    wizSay("ok", "总线上 6 个舵机都在，编号已经是 <b>1~6</b> —— 不用再编了。" +
+    wizSay("ok", "总线上 5 个舵机都在，编号已经是 <b>1~5</b> —— 不用再编了。" +
       "<br>直接去「校准」页检查行程。确实要重编，才点「重新开始编号」。");
   }else if(found.length > 1){
     w.phase = "need-unplug";
@@ -2081,8 +2064,8 @@ $("#btnDetect").onclick = async () => {
 };
 
 function assignedMessage(target){
-  if(target === 6){
-    wizSay("ok", "✔ 6 个舵机全部编号完成！<br>现在把 6 个舵机按 <b>1~6 的顺序全部接回总线</b>，然后去「校准」页面。");
+  if(target === AXES){
+    wizSay("ok", "✔ 5 个舵机全部编号完成！<br>现在把 5 个舵机按 <b>1~5 的顺序全部接回总线</b>，然后去「校准」页面。");
     return;
   }
   wizSay("ok", "✔ 这个舵机现在是 <b>" + target + "</b> 号（" + SLOTS[target-1] + "）。" +
@@ -2096,22 +2079,13 @@ $("#btnAssignNext").onclick = async () => {
   const slot   = target - 1;                // 第 N 轮 -> 槽位 N-1
   const cur    = w.detected;
 
-  /* 无论要不要改号，都必须把「这块舵机归哪个槽位」**显式**写给固件。
-     这两个坑都踩过：
-       1. cur === target 时这里曾经一个字节都不发，直接往下走 ——
-          槽位就保留 NVS 里的旧值（可能是上一次编号留下的脏数据）；
-       2. 改号走的是 SETID，固件早先按"修号"语义做 remapId(old,new)，
-          会把指向 old 的**已编好槽位**一起改掉。因为每轮插上的出厂舵机
-          号都是 1，第 2 轮就会把第 1 轮的槽位 0 一起改成 2 ——
-          6 轮跑完得到 [2,2,3,4,5,6]，界面还显示"编号全部完成"，
-          表现为「有一根手指怎么都不动、另两根一起动」。
-     现在：cur===target 用 MAP 补写映射；要改号则给 SETID 带上 slot，
-     走"编号向导"语义，固件只动这一个槽位。 */
+  // 每次显式指定槽位，避免将先前编好的舵机重新映射。
   if(cur === target){                       // 已经是目标号, 直接确认（但映射要补写）
-    await T.send("MAP " + slot + " " + target, 3000);
+    const reply = await T.send("MAP " + slot + " " + target, 3000);
+    if(!reply.some(l=>l.startsWith("OK MAP"))) { wizSay("err", "未能确认映射，请重新检测。"); return; }
     w.assigned.push(target);
     w.detected = null;
-    w.phase = target === 6 ? "done" : "need-unplug";
+    w.phase = target === AXES ? "done" : "need-unplug";
     renderWizard(); refreshChips(); assignedMessage(target);
     return;
   }
@@ -2125,7 +2099,7 @@ $("#btnAssignNext").onclick = async () => {
   if(chk.some(l => l.startsWith("OK PING"))){
     w.assigned.push(target);
     w.detected = null;
-    w.phase = target === 6 ? "done" : "need-unplug";
+    w.phase = target === AXES ? "done" : "need-unplug";
     renderWizard(); refreshChips(); assignedMessage(target);
   }else{
     w.phase = "ready";
@@ -2164,22 +2138,26 @@ $("#btnSimPlug").onclick = () => {
 async function refreshSlots(silent){
   const lines = await T.send("STATUS_ALL", 6000);
   const out = {};
-  lines.filter(l => l.startsWith("SLOT")).forEach(l => { const d = kv(l); out[+d.slot] = d; });
-  if(!Object.keys(out).length){
+  const rows = lines.filter(l => /^SLOT /.test(l)).map(kv);
+  if(!fiveRows(rows)){
+    S.slots={}; $("#btnCalSave").disabled=true;
+    if(S.playing) stopPlay(true);
+    renderSlots(); renderTest(); refreshChips();
     /* 一条 SLOT 都没回来 = 板子没应答（断线/复位/被烧录独占），调用方要能据此判定"死了"。
-       返回 false 而不是空对象，是为了让轮询能区分"6 个都离线"和"根本没回话"。 */
+       返回 false 而不是空对象，是为了让轮询能区分"5 个都离线"和"根本没回话"。 */
     if(!silent){
       $("#statusMsg").className = "msg err";
-      $("#statusMsg").textContent = "主控没有回话 —— 检查 USB 线，或点「重新扫描并连接」。";
+      $("#statusMsg").textContent = "未收到五路唯一映射。请确认固件和 ID 1–5 的顺序。";
     }
     return false;
   }
+  for(const row of rows) out[+row.slot]=row;
   S.slots = out;
   const on = Object.values(out).filter(d => d.online === "1").length;
-  $("#statusMsg").className = "msg " + (on === 6 ? "ok" : "err");
-  $("#statusMsg").textContent = on === 6 ? "6 个舵机全部在线 ✔" : "只有 " + on + "/6 在线，请检查接线和标签";
+  $("#statusMsg").className = "msg " + (on === AXES ? "ok" : "err");
+  $("#statusMsg").textContent = on === AXES ? "5 个舵机全部在线 ✔" : "只有 " + on + "/5 在线，请检查接线和标签";
   renderSlots(); renderTest(); refreshChips();
-  renderLatch();                 // 使能位的区间来自 STATUS_ALL 的 min/max，必须跟着刷
+
   return true;
 }
 
@@ -2188,32 +2166,46 @@ function renderSlots(){
   const tb = $("#slotBody"); tb.innerHTML = "";
   const bars = $("#slotBars"); bars.innerHTML = "";
   const pct = v => Math.max(0, Math.min(100, (+v || 0) / rng * 100));
-  for(let s=0;s<6;s++){
+  for(let s=0;s<AXES;s++){
     const d = S.slots[s] || {name:SLOTS[s], id:s+1, online:0, min:"-", standby:"-", max:"-", valid:0, press:"-"};
     const on = d.online === "1";
-    const travel = (+d.max > +d.min) ? (+d.max - +d.min) : 0;
+    const target = d.press === "min" ? d.min : d.max;
+    const travel = linearCalibration(d, rng) ? Math.abs(+target - +d.standby) : "—";
     tb.insertAdjacentHTML("beforeend",
-      '<tr class="' + (on ? "on" : "") + '"><td>' + s + "</td><td>" + esc(SLOTS[s]) + "</td>" +
+      '<tr class="' + (on ? "on" : "") + '"><td>'  + (s+1) + "</td><td>" + esc(SLOTS[s]) + "</td>" +
       "<td>" + roleTag(s) + "</td><td>" + esc(d.id) +
       '</td><td><span class="chip ' + (on ? "ok" : "bad") + '">' + (on ? "在线" : "离线") + "</span></td>" +
       "<td>" + esc(d.min) + "</td><td>" + esc(d.standby) + "</td><td>" + esc(d.max) + "</td>" +
       "<td>" + travel + "</td><td>" + esc(d.press || "-") + "</td></tr>");
     bars.insertAdjacentHTML("beforeend",
-      '<div class="dep"><span class="nm">' + s + " " + esc(SLOTS[s]) +
+      '<div class="dep"><span class="nm">' + (s+1) + " " + esc(SLOTS[s]) +
       '</span><span class="bar"><i style="left:' + pct(d.min) + "%;width:" + Math.max(0, pct(d.max) - pct(d.min)) +
-      '%"></i><b style="left:' + pct(d.standby) + '%"></b><u style="left:' + pct(d.max) + '%"></u></span>' +
+      '%"></i><b style="left:' + pct(d.standby) + '%"></b><u style="left:' + pct(target) + '%"></u></span>' +
       '<span class="pc">' + travel + "</span></div>");
   }
 }
 $("#btnStatusAll").onclick = () => refreshSlots(false);
 $("#btnSimBus").onclick = () => {
   if(!isSim()) return;
-  T.mock.bus = [1,2,3,4,5,6];
+  T.mock.bus = SERVO_IDS.slice();
   $("#statusMsg").className = "msg warn";
-  $("#statusMsg").textContent = "（模拟）6 个舵机已接回总线，点「检查 6 个舵机」。";
+  $("#statusMsg").textContent = "（模拟）5 个舵机已接回总线，点「检查 5 个舵机」。";
 };
 
 let calTimer = null;
+function calibrationIdle(){
+  return !calTimer && !S.playing && !T._q.length && !window.pianoStrictTrainingActive?.() &&
+    !window.pianoFirmwareBusy?.() && !window.pianoMountBusy?.() && !window.pianoValidationBusy?.() &&
+    ["armed","auto_active","enroll_active","sweep"].every(k => S.info[k] === "0");
+}
+$("#manualFiveRange").onclick = event => {
+  if(T.connected && !calibrationIdle()){
+    event.preventDefault();
+    goto("cal");
+    $("#calMsg").className = "msg warn";
+    $("#calMsg").textContent = "先停止当前操作并取消使能，再进入手动校准。";
+  }
+};
 $("#btnCalStart").onclick = async () => {
   /* 重复点击会并起好几个定时器，最后一个收尾时把进度条按到 100% 就再也不能重来。
      加一个硬闸：正在采样时直接忽略。 */
@@ -2222,12 +2214,17 @@ $("#btnCalStart").onclick = async () => {
   const startBtn = $("#btnCalStart");
   startBtn.disabled = true;
   try{
+    if(!await refreshInfo() || !await refreshSlots(true) || !calibrationIdle() || !readySlots()){
+      $("#calMsg").className = "msg warn";
+      $("#calMsg").textContent = "请确认五指全部在线，停止当前操作并取消使能后再采样。";
+      return;
+    }
     const lines = await T.send("CAL AUTO START", 6000);
-    if(lines.some(l => l.startsWith("ERR"))){
+    if(!lines.some(l => l.startsWith("OK CAL AUTO START")) || lines.some(l => l.startsWith("ERR"))){
       $("#calMsg").className = "msg err";
       const m = lines.find(l => l.includes("feedback_missing"));
       $("#calMsg").innerHTML = m
-        ? "启动失败：<b>有槽位的舵机读不到反馈</b>（" + esc(m) + "）。<br>请回第 2 步确认 6 个舵机都编好号并接回总线。"
+        ? "启动失败：<b>有槽位的舵机读不到反馈</b>（" + esc(m) + "）。<br>请回第 2 步确认 5 个舵机都编好号并接回总线。"
         : "启动失败，请看日志页的红色 ERR 行。";
       return;
     }
@@ -2246,15 +2243,15 @@ $("#btnCalStart").onclick = async () => {
         $("#calFill").style.width = Math.min(100, el / secs * 100) + "%";
         const samp = Object.values(snap).reduce((s,d) => s + (+d.samples || 0), 0);
         $("#calMsg").textContent = "采样中 " + el.toFixed(0) + "/" + secs + " 秒 · 累计样本 " + samp +
-          " —— 请反复做：拇指直按 ↔ 松开、拇指侧压 ↔ 松开、四指伸直 ↔ 握拳";
+          " —— 请反复做：拇指直按 ↔ 松开、四指伸直 ↔ 握拳";
         if(el >= secs){
           clearInterval(calTimer); calTimer = null;
-          await T.send("CAL AUTO FINISH", 6000);
-          await refreshCal();
+          const done = await T.send("CAL AUTO FINISH", 6000);
+          await refreshInfo(); await refreshSlots(true); await refreshCal();
+          const ok = done.some(l=>l.startsWith("OK CAL AUTO FINISH")) && !$("#btnCalSave").disabled;
           $("#calFill").style.width = "100%";
-          $("#btnCalSave").disabled = false;
-          $("#calMsg").className = "msg ok";
-          $("#calMsg").textContent = "采样结束。确认每根手指都有幅度后，点「保存校准结果」。";
+          $("#calMsg").className = "msg " + (ok ? "ok" : "err");
+          $("#calMsg").textContent = ok ? "采样结束。逐指核对后保存。" : "未取得五路有效行程，请检查接线并重新采样。";
         }
       }catch(e){
         /* 采样循环里抛出去就再也没人清定时器了 —— 停掉并恢复按钮，才谈得上"再调一遍" */
@@ -2281,7 +2278,7 @@ $("#btnCalAlign").onclick = async () => {
   const line = r.find(l => l.startsWith("OK CAL ALIGN")) || "";
   const maskHex = line ? (kv(line)["fixed_mask"] || "0x0") : "";
   const mask = parseInt(maskHex, 16) || 0;
-  const names = [0,1,2,3,4,5].filter(s => mask & (1 << s)).map(s => (s + 1) + " 号").join("、");
+  const names = PLAY_SLOTS.filter(s => mask & (1 << s)).map(s => (s + 1) + " 号").join("、");
   $("#calMsg").className = "msg " + (line ? "ok" : "err");
   $("#calMsg").textContent = line
     ? ("静止位已对齐到「松开端」（" + maskHex + "）。本次修正：" + (names || "无，本来就对"))
@@ -2289,7 +2286,7 @@ $("#btnCalAlign").onclick = async () => {
   await refreshCal(); await refreshSlots(true);
 };
 $("#btnCalClear").onclick = async () => {
-  clearInterval(calTimer);
+  clearInterval(calTimer); calTimer = null;
   await T.send("CAL CLEAR", 5000);
   $("#btnCalSave").disabled = true;
   $("#calMsg").className = "msg warn";
@@ -2297,26 +2294,30 @@ $("#btnCalClear").onclick = async () => {
   await refreshCal(); await refreshInfo();
 };
 $("#btnCalSave").onclick = async () => {
+  if(!await refreshInfo() || !await refreshSlots(true) || !calibrationIdle()){
+    $("#calMsg").className = "msg warn";
+    $("#calMsg").textContent = "请确认连接、结束采样并取消使能，再保存。";
+    return;
+  }
+  await refreshCal();
+  if($("#btnCalSave").disabled) return;
   const r = await T.send("CAL SAVE", 6000);
-  const ok = r.some(l => l.startsWith("OK"));
+  const ok = r.some(l => /^OK CAL SAVE(?: |$)/.test(l)) && !r.some(l=>l.startsWith("ERR"));
   $("#calMsg").className = "msg " + (ok ? "ok" : "err");
   $("#calMsg").textContent = ok ? "✔ 校准已保存。可以去第 4 步试动作了。"
-                                : "保存失败：还有槽位幅度不够，请回上一步重新校准。";
+                                : "未确认保存。请检查连接及五指抬起、按下读数，查看日志中的主控回复。";
   await refreshInfo(); await refreshSlots(true); refreshChips();
 };
 
 async function refreshCal(){
   const lines = await T.send("CAL STATUS", 4000);
   const snap = {};
-  lines.filter(l => l.startsWith("CAL slot")).forEach(l => { const d = kv(l); snap[+d.slot] = d; });
-  if(Object.keys(snap).length) renderCalTable(snap);
-  /* ★ 板子里已经有完整的 6 槽数据时，必须让「保存校准结果」可点。
-     原来它只在「本次会话完整跑完一次采样」之后才启用（见 btnCalStart 那条
-     定时器的收尾），于是刷新一下页面，数据明明还在板子里、按钮却是灰的，
-     calibrated 就永远是 0 —— 演奏页被闸门整个锁住，用户看到的只是
-     「演奏没声音」。数据已经在板子上，没有理由不让人保存。 */
-  const allValid = [0,1,2,3,4,5].every(s => snap[s] && String(snap[s].valid) === "1");
+  const rows=lines.filter(l => /^CAL slot=/.test(l)).map(kv);
+  if(fiveRows(rows)) for(const row of rows) snap[+row.slot]=row;
+  renderCalTable(snap);
+  const allValid = readySlots() && PLAY_SLOTS.every(s => linearCalibration(snap[s], +S.info.range));
   const btn = $("#btnCalSave"), msg = $("#calMsg");
+  if(btn) btn.disabled = !allValid;
   if(allValid && S.info.calibrated !== "1"){
     if(btn) btn.disabled = false;
     if(msg && /未开始|已清空/.test(msg.textContent || "")){
@@ -2327,10 +2328,10 @@ async function refreshCal(){
   }else if(!allValid && Object.keys(snap).length && msg && /未开始|已清空/.test(msg.textContent || "")){
     /* 板子里有 min/max 但 valid=0 —— 这套数据不算数，保存按钮必须是灰的。
        不解释一句的话，用户只会看到"保存点不了"，然后反复刷新页面。 */
-    const gap = [0,1,2,3,4,5].filter(s => !(snap[s] && String(snap[s].valid) === "1"));
+    const gap = PLAY_SLOTS.filter(s => !linearCalibration(snap[s], +S.info.range));
     msg.className = "msg err";
-    msg.textContent = "板子里的校准数据没有通过校验（" + gap.map(s => (s + 1) + " 号").join("、") +
-      "）—— 这套不能用，也存不进去。请点上面的「开始校准」重新采一次，再保存。";
+    msg.textContent = gap.length ? gap.map(s => SLOTS[s]).join("、") +
+      "校准无效。请检查读数是否越界、两端相同或跨零，可从顶部手动重记。" : "请先确认五指均已在线。";
   }
   return snap;
 }
@@ -2338,187 +2339,38 @@ function renderCalTable(snap){
   const rng = +(S.info.range || 4095);
   const tb = $("#calBody2"); if(!tb) return;
   tb.innerHTML = "";
-  for(let s=0;s<6;s++){
+  for(let s=0;s<AXES;s++){
     const a = (snap || {})[s] || {};
     const mn = +a.min || 0, mx = +a.max || 0;
     /* 采样结束后 CAL STATUS 不再带 samples, 保留最后一次采样到的数量 */
     if(a.samples !== undefined) S.calSamples[s] = a.samples;
     const samples = S.calSamples[s] !== undefined ? S.calSamples[s] : "—";
-    const amp = Math.max(0, mx - mn);
-    const pctv = Math.round(amp / rng * 100);
-    const tooSmall = amp > 0 && pctv < 25;
-    /* ★ 另一个极端也要标出来：**跨度接近满量程**多半不是"这根手指真能走这么多"，
-       而是行程跨在了编码器 0/4095 的接缝上（静止位在 4094、按下时读数绕回 0 附近），
-       极值法就会算出 min=2 / max=4094 这种 4092 的假行程。
-       危害是双重的：演奏时这根手指会真的走满整圈（拧连杆），
-       而表格里它偏偏显示成最好看的 100%（"幅度怎么这么大"没人会怀疑）。
-       分辨方法：看 standby 是不是贴着量程顶端/底端。 */
-    const tooBig   = pctv > 90;
+    const amp = mx - mn;
+    const sampled = a.samples !== undefined && +a.samples > 0;
+    const valid = sampled ? mn >= 0 && mx <= rng && amp > 0 : linearCalibration(a, rng);
+    const pctv = valid ? amp / rng * 100 : 0;
+    const direction = a.press === "min" ? "读数减小" : a.press === "max" ? "读数增大" : "采样中";
+    const detail = valid ? amp + " 计数 · " + direction : !a.min ? "待采样" :
+      mn === mx ? "两端相同" : a.wrap === "1" ? "跨零，需重记" : "待核对";
     tb.insertAdjacentHTML("beforeend",
-      "<tr><td>" + s + "</td><td>" + SLOTS[s] + "</td><td>" + esc(samples) + "</td><td>" + mn + "</td><td>" + mx +
+      "<tr><td>" + (s+1) + "</td><td>" + SLOTS[s] + "</td><td>" + esc(samples) + "</td><td>" + mn + "</td><td>" + mx +
       '</td><td><div class="bar" style="height:12px;min-width:60px"><i style="left:0;width:' + pctv + '%"></i></div>' +
-      '<span style="font-size:12px;color:' + ((tooSmall || tooBig) ? "var(--red)" : "var(--sub)") + '"> ' + pctv + "%</span>" +
-      (tooSmall ? ' <span class="chip bad">幅度太小</span>' : "") +
-      (tooBig ? ' <span class="chip bad">跨度异常 · 可能跨过编码器接缝，建议重采</span>' : "") + "</td></tr>");
+      '<span style="font-size:12px;color:var(--sub)">' + detail + '</span></td></tr>');
   }
 }
-
-/* ======================= 3C. 拇指侧摆「使能位」 =======================
-   使能位 = 每次开始演奏前，把拇指摆到的那个位置。
-   它和"按下多少"是完全不同的两件事：
-     按压轴 按 0%~100% —— 那是在演奏
-     侧摆轴 只走一次，到位后整个演奏过程一动不动 —— 那是在"对准"
-   位置没法算出来（手形、连杆、拇指起始姿势各不相同），所以是**试出来并记住**的。
-   存 localStorage：固件不用改，板子没插着也能先设好。 */
-function latchRange(){
-  if(LATCH_SLOT < 0) return null;
-  const c = S.slots[LATCH_SLOT] || {};
-  const a = +c.min, b = +c.max;
-  if(!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null;
-  return { lo: Math.min(a, b), hi: Math.max(a, b) };
-}
-function latchPctToPos(pct){
-  const r = latchRange(); if(!r) return null;
-  const p = Math.max(0, Math.min(100, pct));
-  return Math.round(r.lo + (r.hi - r.lo) * p / 100);
-}
-function latchPosToPct(pos){
-  const r = latchRange(); if(!r || pos === null) return null;
-  return Math.round((pos - r.lo) / (r.hi - r.lo) * 100);
-}
-function latchSay(kind, html){
-  const m = $("#latchMsg"); if(!m) return;
-  m.className = "msg " + (kind || ""); m.innerHTML = html;
-}
-function latchSliderPct(){
-  const el = $("#latchPct");
-  return el ? Math.max(0, Math.min(100, parseInt(el.value, 10) || 0)) : 50;
-}
-function setLatchSlider(pct){
-  const el = $("#latchPct"); if(!el) return;
-  el.value = String(Math.max(0, Math.min(100, Math.round(pct))));
-  syncLatchLabel();
-}
-function syncLatchLabel(){
-  const el = $("#latchPctL"); if(!el) return;
-  const pos = latchPctToPos(latchSliderPct());
-  el.textContent = latchSliderPct() + "%" + (pos === null ? "" : " · " + pos);
-}
-
-/* 驱动侧摆轴。MOVE 在本板固件里有越界闸，位置一定会落在校准区间内。 */
-async function latchDrive(pos){
-  if(LATCH_SLOT < 0){ latchSay("err", "当前没有侧摆轴（两根轴都是按压？去第 4 步确认）。"); return false; }
-  if(pos === null || !Number.isFinite(pos)){ latchSay("err", "还没拿到可用区间 —— 先去上面保存校准结果。"); return false; }
-  if(S.info.armed !== "1"){
-    const r = await T.send("ARM", 3000);
-    if(!r.some(l => l.startsWith("OK"))){
-      latchSay("err", "驱动被拒绝：手套还没使能。请先保存校准，或去第 4 步点「使能」。");
-      return false;
-    }
-    await refreshInfo();
-  }
-  const id = slotIdOf(LATCH_SLOT);
-  const lines = await T.send("MOVE " + id + " " + pos + " 0 0 ARM", 3000);
-  const ok = lines.some(l => l.startsWith("OK"));
-  if(!ok) latchSay("err", "驱动失败：" + esc(lines.join(" / ")));
-  return ok;
-}
-
-function renderLatch(){
-  if(LATCH_SLOT < 0){
-    const h = $("#latchHint"); if(h) h.className = "msg warn", h.textContent = "没有侧摆轴 —— 两根轴都被当成按压了。";
-    return;
-  }
-  const r = latchRange();
-  const p = latchPos();
-  const saved = latchPosToPct(p);
-  /* 滑块默认落在记住的位置上；没记住过就 50% 起 */
-  const cur = parseInt($("#latchPct").value, 10);
-  if(saved !== null && !S.latchTouched) setLatchSlider(saved);
-  else if(!S.latchTouched) setLatchSlider(cur || 50);
-  syncLatchLabel();
-
-  const h = $("#latchHint");
-  h.className = "msg" + (r ? "" : " err");
-  h.innerHTML = r
-    ? "侧摆轴是 <b>" + (LATCH_SLOT + 1) + " 号（" + esc(SLOTS[LATCH_SLOT]) + "）</b>，" +
-      "可用区间 " + r.lo + " ~ " + r.hi + "（来自校准）。" +
-      (p === null ? "　<b>还没记住使能位。</b>" : "　已记住的使能位：" + p + "（" + saved + "%）。")
-    : "拿不到这个槽位的校准区间 —— 先去上面「保存校准结果」。";
-  const cb = $("#latchAuto"); if(cb) cb.checked = latchAutoOn();
-  const go = $("#btnLatchGo"); if(go) go.disabled = (p === null);
-  updateLatchRow();
-}
-function latchNudge(d){
-  S.latchTouched = true;
-  setLatchSlider(latchSliderPct() + d);
-  const pos = latchPctToPos(latchSliderPct());
-  latchSay("", "走到 " + latchSliderPct() + "%（舵机 " + pos + "）");
-  latchDrive(pos);
-}
-$("#latchPct").oninput = () => { S.latchTouched = true; syncLatchLabel(); };
-$("#btnLatchDown").onclick = () => latchNudge(-2);
-$("#btnLatchUp").onclick   = () => latchNudge(+2);
-$("#btnLatchMove").onclick = async () => {
-  const pos = latchPctToPos(latchSliderPct());
-  if(await latchDrive(pos))
-    latchSay("ok", "已走到 " + latchSliderPct() + "%（舵机 " + pos + "）。看拇指：刚好压在琴键上方就点「记住这个位置」。");
-};
-$("#btnLatchRead").onclick = async () => {
-  if(LATCH_SLOT < 0) return;
-  const id = slotIdOf(LATCH_SLOT);
-  const lines = await T.send("STATUS " + id, 3000);
-  const line = lines.find(l => l.includes("pos="));
-  if(!line){ latchSay("err", "读不到位置：" + esc(lines.join(" / "))); return; }
-  const pos = parseInt(kv(line).pos, 10);
-  const pct = latchPosToPct(pos);
-  if(pct === null){ latchSay("err", "读到 " + pos + "，但它不在校准区间里 —— 校准可能已经作废，重做一次校准。"); return; }
-  S.latchTouched = true;
-  setLatchSlider(pct);
-  latchSay("ok", "读到舵机当前位置 <b>" + pos + "</b>（" + pct + "%）。满意就点「记住这个位置」。");
-};
-$("#btnLatchSave").onclick = () => {
-  const pos = latchPctToPos(latchSliderPct());
-  if(pos === null){ latchSay("err", "没有可用区间。"); return; }
-  setLatchPos(pos);
-  latchSay("ok", "已记住使能位 <b>" + pos + "</b>（" + latchSliderPct() + "%）。" +
-    (latchAutoOn() ? "以后每次开始演奏前会自动摆到这里。" : "现在「自动到位」没勾，演奏前不会自动摆过去。"));
-  updateLatchRow(); logLine("侧摆使能位 = " + pos, "sys");
-};
-$("#btnLatchGo").onclick = async () => {
-  const p = latchPos();
-  if(p === null) return;
-  const pct = latchPosToPct(p);
-  if(pct !== null){ S.latchTouched = true; setLatchSlider(pct); }
-  if(await latchDrive(p)) latchSay("ok", "已回到使能位 " + p + "。");
-};
-$("#btnLatchClear").onclick = () => {
-  setLatchPos(null);
-  latchSay("warn", "已清除。演奏前不再自动摆位。");
-  updateLatchRow();
-};
-$("#latchAuto").onchange = () => {
-  setLatchAuto($("#latchAuto").checked);
-  latchSay("warn", $("#latchAuto").checked ? "已打开：每次开始演奏前自动摆到位。"
-                                            : "已关闭：演奏前不会自动摆，手指按你上一次停下的位置来。");
-  updateLatchRow();
-};
 
 /* ======================= 4. 试动作 ======================= */
 function renderTest(){
   const tb = $("#testBody2"); if(!tb) return;
   tb.innerHTML = "";
-  for(let s=0;s<6;s++){
+  for(let s=0;s<AXES;s++){
     tb.insertAdjacentHTML("beforeend",
-      '<tr class="' + (isLatch(s) ? "latchrow" : "") + '"><td>' + (s+1) + "</td><td>" + SLOTS[s] + "</td>" +
+      '<tr><td>' + (s+1) + "</td><td>" + SLOTS[s] + "</td>" +
       "<td>" + roleTag(s) + "</td>" +
       '<td><button data-press="' + s + '">按一下</button></td>' +
-      '<td><select data-dir="' + s + '"><option value="max">往外推 (max)</option><option value="min">往里收 (min)</option></select></td></tr>');
+      '<td><select data-dir="' + s + '"><option value="max">读数增大 (max)</option><option value="min">读数减小 (min)</option></select></td></tr>');
   }
-  /* 「按一下」在侧摆轴上就是"摆过去一下"，方向名对不上，提示一下别让用户困惑 */
-  tb.querySelectorAll("[data-press]").forEach(b => {
-    if(isLatch(+b.dataset.press)) b.title = "这一根是侧摆轴：按一下 = 往侧向摆一下，不参与演奏";
-  });
+
   tb.querySelectorAll("[data-press]").forEach(b => b.onclick = async () => {
     const s = +b.dataset.press;
     if(b.disabled) return;
@@ -2534,38 +2386,37 @@ function renderTest(){
     }
   });
   tb.querySelectorAll("[data-dir]").forEach(sel => {
-    sel.value = (S.slots[+sel.dataset.dir] || {}).press || "max";
+    const s = +sel.dataset.dir;
+    sel.value = S.slots[s]?.press ?? "";
     sel.onchange = async () => {
-      await T.send("SETDIR " + sel.dataset.dir + " " + sel.value, 2500);
-      await refreshSlots(true);
+      const dir = sel.value, previous = S.slots[s], epoch = S.actionEpoch, msg = $("#armMsg");
+      sel.disabled = true;
+      try{
+        if(!PLAY_SLOTS.includes(s) || !["min","max"].includes(dir) || !previous ||
+           !await refreshInfo() || !await refreshSlots(true) || !calibrationIdle() || !hardwareReady() ||
+           S.actionEpoch !== epoch || ["min","max","press","standby"].some(key => previous[key] !== S.slots[s][key]))
+          throw Error("请先停止操作、取消使能并核对当前五指校准。");
+        const lines = await T.send("SETDIR " + s + " " + dir, 2500);
+        const reply = kv(lines.find(l=>l.startsWith("OK SETDIR ")) || "");
+        if(!await refreshSlots(true) || S.actionEpoch !== epoch || reply.slot !== String(s) ||
+           reply.press !== dir || S.slots[s].press !== dir ||
+           S.slots[s].standby !== previous[dir === "min" ? "max" : "min"] ||
+           S.slots[s].min !== previous.min || S.slots[s].max !== previous.max)
+          throw Error("方向或端点未确认，请重新读取并核对后再使能。");
+        msg.className = "msg ok";
+        msg.textContent = SLOTS[s] + "已更新。抬起 " + S.slots[s].standby + " → 按下 " + S.slots[s][dir] + "。";
+      }catch(e){
+        msg.className = "msg err"; msg.textContent = e.message;
+        sel.value = S.slots[s]?.press ?? "";
+      }finally{ sel.disabled = false; }
     };
   });
 }
-/* 角色变了要刷新的地方，集中在一个函数里 —— 免得漏掉某处还显示老口径。
-   名字变、参与演奏的手指集合变（6 根 → 5 根），所以演奏计划必须重算。 */
-function refreshRoleUI(){
-  const rn = $("#roleNow");
-  if(rn) rn.innerHTML = "现在：1 号 = <b>" + SLOTS[0] + "</b>，2 号 = <b>" + SLOTS[1] + "</b>";
-  const ll = $("#latchSlotLabel");
-  if(ll) ll.textContent = "侧摆轴" + (LATCH_SLOT >= 0 ? "（" + (LATCH_SLOT + 1) + " 号）" : "（无）");
-  renderDepList();
-  renderRollLegend();
-  renderLatch();
-  refreshChips();
-  if(S.midi) analyze();
-}
-$("#btnSwapThumb").onclick = async () => {
-  swapThumbRoles();
-  await refreshSlots(true);        // 槽位表带 firmware 的名字，刷新一下
-  refreshRoleUI();
-  const m = $("#armMsg");
-  m.className = "msg warn";
-  m.innerHTML = "已对调：1 号 = <b>" + SLOTS[0] + "</b>，2 号 = <b>" + SLOTS[1] + "</b>。" +
-    "校准<b>不用</b>重做（角色不绑定舵机编号），接着去第 3 步 3C 设一下侧摆的使能位。";
-  logLine("拇指两轴角色对调 → " + ROLES.join(","), "sys");
-};
+
 
 $("#btnArm").onclick = async () => {
+  const request=++S.actionEpoch;
+  if(!await refreshInfo() || !await refreshSlots(false) || !hardwareReady() || request!==S.actionEpoch) return;
   const r = await T.send("ARM", 3000);
   const ok = r.some(l => l.startsWith("OK"));
   $("#armMsg").className = "msg " + (ok ? "ok" : "err");
@@ -2580,7 +2431,7 @@ $("#btnStandby") && ($("#btnStandby").onclick = async () => { await T.send("STAN
 
 /* ---------- 4B 响应延迟实测 ----------
    命令往返 = 写入串口 → 收到第一行回复。这个数字决定演奏能跑多快。
-   5 根手指 × 6 Hz × (按下+抬起) = 60 条/秒。 */
+   五指以 6 Hz 交替按、抬共需 60 条/秒。 */
 function _median(a){
   if(!a.length) return null;
   const b = a.slice().sort((x,y) => x - y), n = b.length;
@@ -2609,7 +2460,7 @@ async function measureRoundTrip(cmd, n, altCmd){
    而「位置离静止位最近」的那根，说明它这份校准多半就是它自己的。 */
 function latPickSlot(){
   let best = -1, bestDev = Infinity;
-  for(let s=0;s<6;s++){
+  for(let s=0;s<AXES;s++){
     const d = S.slots[s] || {};
     if(d.online !== "1" || d.valid !== "1") continue;
     const dev = (d.pos !== undefined && d.standby !== undefined)
@@ -2632,7 +2483,7 @@ function latRow(title, rs, lost, n){
       (lost ? ' <span class="chip bad">丢 ' + lost + "</span>" : ' <span class="chip ok">全通</span>') + "</div>" +
     '<div class="lat-b">延迟　最小 <b>' + f(mn) + "</b>　中位 <b>" + f(md) + "</b>　最大 <b>" + f(mx) + "</b></div>" +
     '<div class="lat-b">速度　这条路上限 <b>' + perSec + "</b> 条/秒" +
-      (isSim() ? "" : "（6 Hz 需要 72）") + "</div>" +
+      (isSim() ? "" : "（6 Hz 需要 60）") + "</div>" +
     "</div>";
 }
 
@@ -2651,17 +2502,17 @@ function latVerdict(perSec, label){
       "把板子插上、选「实机」重测才有意义。");
     return;
   }
-  const need = 72, half = 36;
+  const need = 60, half = 30;
   if(perSec >= need){
-    say("ok", "✔ <b>" + label + "能跑满 6 Hz</b>（需要 72 条/秒，实测上限约 " + perSec +
+    say("ok", "✔ <b>" + label + "能跑满 6 Hz</b>（需要 60 条/秒，实测上限约 " + perSec +
       " 条/秒）。第 5 步的演奏页可以直接用，不用改固件。");
   }else if(perSec >= half){
     const sf = Math.max(0.1, Math.floor(perSec / need * 100) / 100);
-    say("warn", "⚠ <b>实测上限约 " + perSec + " 条/秒</b>，是 6 Hz 所需（72）的 " +
+    say("warn", "⚠ <b>实测上限约 " + perSec + " 条/秒</b>，是 6 Hz 所需（60）的 " +
       Math.round(perSec / need * 100) + "%。<br>两条路：<b>降速演奏</b>（第 5 步速度倍率压到 " + sf +
       " 以下），或者<b>改固件</b>去掉每条命令的固定等待窗口。");
   }else{
-    say("err", "✘ <b>只有约 " + perSec + " 条/秒</b>，离 6 Hz 需要的 72 条/秒差太远。<br>" +
+    say("err", "✘ <b>只有约 " + perSec + " 条/秒</b>，离 6 Hz 需要的 60 条/秒差太远。<br>" +
       "这个数字下「上位机逐条发命令」这条路基本走不通 —— <b>需要在固件里加一个按频率往复驱动的原生命令</b>，" +
       "把定时交给板子做。已记在 design-notes 的风险清单里。");
   }
@@ -2684,7 +2535,7 @@ $("#btnLatMove").onclick = async () => {
   await refreshSlots(true);                       // 拿到最新的位置，才好挑安全的那根
   const s = latPickSlot();
   if(s < 0){
-    latSay("err", "没有可用的手指（6 个槽位都不在线、或还没校准）。先回第 3 步检查。");
+    latSay("err", "没有可用的手指（5 个槽位都不在线、或还没校准）。先回第 3 步检查。");
     return;
   }
   const b = $("#btnLatMove"); b.disabled = true;
@@ -2711,7 +2562,7 @@ $("#btnLatBurst").onclick = async () => {
      （比如 [2006,2708]）是**越界**的，会被固件的新闸全部拒掉，
      量到的就只是"拒绝路径"的速度，不是真实演奏路径。 */
   let bs = 0;
-  for(let k = 0; k < 6; k++){ if(S.slots[k] && String(S.slots[k].valid) === "1"){ bs = k; break; } }
+  for(let k = 0; k < AXES; k++){ if(S.slots[k] && String(S.slots[k].valid) === "1"){ bs = k; break; } }
   const bc  = S.slots[bs] || {};
   const bLo = Math.min(+bc.min || 0, +bc.max || 0), bHi = Math.max(+bc.min || 0, +bc.max || 0);
   const bMid = Math.round((bLo + bHi) / 2);
@@ -2762,7 +2613,7 @@ $("#btnLatBurst").onclick = async () => {
    4B 量的是「命令走一个来回要多久」（链路口径），
    4C 量的是「舵机真的从最小跑到最大再跑回来要多久」（机械口径）。
    演奏能不能跟上，取决于后者。 */
-const RT = { mask: 0x3F, running: false };
+const RT = { mask: ALL_FINGERS, running: false };
 
 /* 目标频率门槛：演奏页默认按 6 Hz 期望，4 Hz 算及格线 */
 const RT_TARGET_HZ = 6;
@@ -2776,7 +2627,7 @@ function rtSay(kind, html){
 function renderRt(){
   const box = $("#rtDots"); if(!box) return;
   box.innerHTML = "";
-  for(let s = 0; s < 6; s++){
+  for(let s = 0; s < AXES; s++){
     const on = (RT.mask >> s) & 1;
     const b = document.createElement("button");
     b.className = "dot" + (on ? " cur" : "");
@@ -2823,7 +2674,7 @@ function showRateResult(line, depth, speed, cyc){
   /* 反推"行程要减到多少"，不能按纯比例算。
      行程和单程耗时**不是过原点的直线**：有一块固定开销（通信往返 + 起停加减速），
      行程再小也省不掉。只按比例反推会算出偏乐观的值 ——
-     实测 5 根一起跑：100% -> 100.5ms，实际拟合是 half ≈ 22.7 + 0.778*depth，
+     历史参考：100% -> 100.5ms，实际拟合是 half ≈ 22.7 + 0.778*depth，
      所以 100% 时那个公式给 82%，而 82% 实测只有 ~5.9 Hz，差一点点到 6。
      这里用一个更保守的固定开销去反推，并且文案里说明是估算值。 */
   const RATE_FIXED_MS = 30;
@@ -2865,8 +2716,8 @@ function showRateResult(line, depth, speed, cyc){
 }
 
 /* 槽位掩码必须发成 0x 十六进制形式：
-   固件那边 1..6 是"单个槽位"的意思，直接发十进制 63 会被判成非法参数。
-   （这个坑踩过——发 63 时固件回 ERR RATE no_slot_selected_or_offline） */
+   固件那边 1..5 是"单个槽位"的意思，直接发十进制 31 会被判成非法参数。
+   （这个坑踩过——发 31 时固件回 ERR RATE no_slot_selected_or_offline） */
 function rtMaskHex(){ return "0x" + RT.mask.toString(16).toUpperCase().padStart(2, "0"); }
 
 async function runRate(){
@@ -2927,7 +2778,7 @@ async function runRate(){
 
 $("#btnRate").onclick     = () => runRate();
 $("#btnRateStop").onclick = async () => { await T.send("RATE STOP", 3000); RT.running = false; renderRt(); };
-$("#rtAll").onclick       = () => { if(!RT.running){ RT.mask = 0x3F; renderRt(); } };
+$("#rtAll").onclick       = () => { if(!RT.running){ RT.mask = ALL_FINGERS; renderRt(); } };
 $("#rtNone").onclick      = () => { if(!RT.running){ RT.mask = 0;    renderRt(); } };
 $("#rtDepth").oninput = e => { $("#rtDepthL").textContent = e.target.value + "%"; };
 $("#rtSpeed").oninput = e => { $("#rtSpeedL").textContent = +e.target.value === 0 ? "最快" : e.target.value; };
@@ -3042,9 +2893,9 @@ const MAX_HOLD_MS = 1200;
  * 而且让**全部参与演奏的手指一起跑** —— 同步写要等最慢的那根，
  * 这恰好就是演奏时「5 根同时动」的真实情况。
  *
- * 兜底 90ms 来自实机基准：5 根同步满行程 4.97 Hz，单程就是它的一半。
+ * 兜底 90ms 为历史装机估计，换装后须重新自测。
  * 没测过时用它，并把读数标成"未测"，别让人以为这是测出来的。 */
-const STROKE_KEY = "pg_stroke_ms";
+const STROKE_KEY = "pg_five_stroke_ms";
 const STROKE_FALLBACK = 90;
 
 function strokeMs(){
@@ -3062,7 +2913,7 @@ function setStrokeMs(v){
 }
 
 /* 参与演奏的槽位掩码，RATE/POSALL 都吃 0x 十六进制形式
-   （直接发十进制 63 会被固件判成非法参数 —— 这个坑踩过）。 */
+   （直接发十进制 31 会被固件判成非法参数 —— 这个坑踩过）。 */
 function playMaskHex(){
   let m = 0;
   for(const s of PLAY_SLOTS) m |= (1 << s);
@@ -3074,7 +2925,7 @@ function playMaskHex(){
    不是说曲子一直放、命令一直发，不管有没有完成一个按下抬起，是要有反馈的啊啊啊」。
 
    所以演奏不再是"照谱猛发"，而是**每一步都先问舵机做到哪儿了**：
-     · 演奏期间以 ~25Hz 发一次 POSALL，一帧读回 6 个槽位的真实位置；
+     · 演奏期间以 ~25Hz 发一次 POSALL，一帧读回 5 个槽位的真实位置；
      · 发某个音的「按下」之前，先看这根手指**上一次的动作做完了没有**
        （读回来的位置 vs 上次下发的目标位置，差在容差内算到位）；
      · 没做完就**丢掉这个按下**（用户选的口径：「丢音保节奏」）——
@@ -3085,7 +2936,7 @@ function playMaskHex(){
    容差来源：**固件报的 pos_tol**（= 量程/164，STS 是 24、SC09 是 6）。
    页面不自己算一套 —— 两边判"到位"的口径一旦分叉，症状是
    "页面以为到位了、舵机还在走"，而且极难查。算不出来就退回同一条公式并提醒。 */
-const LOOP_KEY = "pg_closed_loop";
+const LOOP_KEY = "pg_five_closed_loop";
 function closedLoopOn(){
   try{ return localStorage.getItem(LOOP_KEY) !== "0"; }catch(e){ return true; }
 }
@@ -3117,7 +2968,7 @@ function slotReady(slot, now){
   const tgt = S.tgt[slot];
   if(tgt === undefined || tgt === null) return true;        // 这根还没发过命令 → 不拦
   const p = S.pos[slot];
-  if(p === undefined || p === null || p < 0) return true;   // 没读到位置 → 宁可按下去，也别整场哑掉
+  if(p === undefined || p === null || p < 0) return false;
   if(now - (S.tgtAt[slot] || 0) > stuckMs()) return true;   // 顶死太久，不再等它
   return Math.abs(p - tgt) <= posTolOf();
 }
@@ -3132,7 +2983,14 @@ function startPosPoll(){
   const tick = async () => {
     if(!S.playing){ S.posTimer = null; return; }
     const pos = await T.pollPos();
-    if(pos){ S.pos = pos; S.posAt = performance.now(); }
+    if(!S.playing) return;
+    if(!pos || pos.some(v => v < 0 || v > +S.info.range)){
+      stopPlay(true);
+      $("#planMsg").className="msg err";
+      $("#planMsg").textContent="五路反馈不完整，已停止。请检查连接后手动开始。";
+      return;
+    }
+    S.pos = pos; S.posAt = performance.now();
     if(S.playing) S.posTimer = setTimeout(tick, POS_TICK_MS);
     else S.posTimer = null;
   };
@@ -3156,23 +3014,16 @@ function buildPlan(notes, mode, speed){
   const stroke = strokeMs();              // 真实 ms：走完**单程**（待命 → 按到底）
   const events = [];                 // {t, slot, on, vel, note, durMs, holdReal}
   const droppedNotes = [];           // 被丢掉的音, 只在卷帘图上画灰影, 不产生动作
-  const busyUntil = new Array(6).fill(-1);
+  const busyUntil = new Array(AXES).fill(-1);
   let dropped = 0;
-  const used = new Array(6).fill(0);
+  const used = new Array(AXES).fill(0);
 
-  /* 音高对应模式：把**本曲的实际音域**均分给参与演奏的槽位，低音落拇指侧、高音落小指侧。
-     这里有两个坑，都是实测才露出来的（《小星星》六个音本该一根手指一个，实际只占满 4 根）：
-       1. 不能兜底音域。曾经写 Math.max(hi, 72)，本是怕单音曲子除零，
-          结果《小星星》只跨 9 个半音却被撑到 12，六个音全挤在低音区，小指全程闲着。
-       2. 不能 floor(ratio * 6)。最高音会算成 6，再被 min(5, …) 压回 5，
-          正好和倒数第二个音撞在同一根手指上。两端要落在 0 和 5，就得 round(ratio * 5)。 */
+  /* 将本曲音域映射到五个手指，首末分别是拇指和小指。 */
   const lo = Math.min(...notes.map(n => n.note));
   const hi = Math.max(...notes.map(n => n.note));
   const span = Math.max(1, hi - lo);
 
-  /* ★ 候选集合 = 参与演奏的槽位（PLAY_SLOTS），不是「6 根」。
-     侧摆轴不参与演奏，把它算进候选就等于凭空多出一根按琴键的手指：
-     "最多 6 个音同时响"是假的，而且它会被派去按压琴键。 */
+
   const ps = PLAY_SLOTS.slice();
 
   let lastSlot = -1;
@@ -3233,12 +3084,12 @@ function buildPlan(notes, mode, speed){
   return {events, dropped, used, peakRate:peak, droppedNotes, stroke, k, playSlots:ps.slice()};
 }
 /* 找一根"现在空着的手"。prefer 优先，不行就左右各跳一格找 ——
-   **只在不参与演奏的槽位之外找**（侧摆永远不接活）。 */
+   五个按压槽位都在候选范围内。 */
 function pickFree(busyUntil, t, prefer){
   const ps = PLAY_SLOTS;
   if(ps.includes(prefer) && busyUntil[prefer] <= t) return prefer;
-  for(let d=1; d<6; d++){
-    for(const s of [(prefer + d) % 6, (prefer - d + 6) % 6]){
+  for(let d=1; d<AXES; d++){
+    for(const s of [(prefer + d) % AXES, (prefer - d + AXES) % AXES]){
       if(!ps.includes(s)) continue;
       if(busyUntil[s] <= t) return s;
     }
@@ -3258,8 +3109,7 @@ fileInput.onchange = () => { if(fileInput.files[0]) loadMidiFile(fileInput.files
 // 源文件在 host/samples/two-tigers.mid。这里内嵌一份，好处是完全离线可用、
 // 新手点一下就能听到/感受到效果，不用先去找一个 MIDI 文件。
 //
-// 选它的原因：旋律只用到 C D E F G A 六个音，一音一根手指就能看清是"哪根在动" ——
-// 用「音高对应」分配时，一个音固定一根手指，按下哪个音是哪根手指一眼看清。
+// 依音域检查五指分配，音符与手指并非逐个绑定。
 const SAMPLE_MIDI_B64 =
   "TVRoZAAAAAYAAAABAeBNVHJrAAABVAD/UQMHoSAA/wMZ5Lik5Y+q6ICB6JmOIChUd28gVGlnZXJzKQD/WAQEAhgIAJA8ZIMAgDwAYJA+ZIMAgD4AYJBAZIMAgEAAYJA8ZIMAgDwAYJA8ZIMAgDwAYJA+ZIMAgD4AYJBAZIMAgEAAYJA8ZIMAgDwAYJBAZIMAgEAAYJBBZIMAgEEAYJBDZIYAgEMAgUCQQGSDAIBAAGCQQWSDAIBBAGCQQ2SGAIBDAIFAkENkgUCAQwAwkEVkgUCARQAwkENkgUCAQwAwkEFkgUCAQQAwkEBkgwCAQABgkDxkgwCAPABgkENkgUCAQwAwkEVkgUCARQAwkENkgUCAQwAwkEFkgUCAQQAwkEBkgwCAQABgkDxkgwCAPABgkD5kgwCAPgBgkENkgwCAQwBgkDxkhgCAPACBQJA+ZIMAgD4AYJBDZIMAgEMAYJA8ZIYAgDwAgUD/LwA=";
 
@@ -3295,11 +3145,11 @@ const GLOVE_MAX_PRESS_HZ = 4.97;
 const SONG_LIB = [
   {slug:"twinkle", title:"小星星", level:1, levelName:"入门", bpm:100, timesig:[4,4],
    notes:42, seconds:28.8, beats:48.0,
-   tests:"编号核对 · 一音对一指", desc:"旋律只用 C D E F G A 六个音，正好一个音一根手指。拿来核对「编号 ↔ 手指」最合适：听哪个音不对，就知道哪根手指编错了。",
+   tests:"编号核对 · 五指分配", desc:"按音域分配到五指，较低音对应拇指，较高音对应小指。",
    b64:"TVRoZAAAAAYAAAABAeBNVHJrAAABnwD/AwnlsI/mmJ/mmJ8A/1EDCSfAAP9YBAQCGAgAkDxkgwCAPABgkDxkgwCAPABgkENkgwCAQwBgkENkgwCAQwBgkEVkgwCARQBgkEVkgwCARQBgkENkhgCAQwCBQJBBZIMAgEEAYJBBZIMAgEEAYJBAZIMAgEAAYJBAZIMAgEAAYJA+ZIMAgD4AYJA+ZIMAgD4AYJA8ZIYAgDwAgUCQQ2SDAIBDAGCQQ2SDAIBDAGCQQWSDAIBBAGCQQWSDAIBBAGCQQGSDAIBAAGCQQGSDAIBAAGCQPmSGAIA+AIFAkENkgwCAQwBgkENkgwCAQwBgkEFkgwCAQQBgkEFkgwCAQQBgkEBkgwCAQABgkEBkgwCAQABgkD5khgCAPgCBQJA8ZIMAgDwAYJA8ZIMAgDwAYJBDZIMAgEMAYJBDZIMAgEMAYJBFZIMAgEUAYJBFZIMAgEUAYJBDZIYAgEMAgUCQQWSDAIBBAGCQQWSDAIBBAGCQQGSDAIBAAGCQQGSDAIBAAGCQPmSDAIA+AGCQPmSDAIA+AGCQPGSGAIA8AAD/LwA="},
   {slug:"mary", title:"玛丽有只小羊羔", level:1, levelName:"入门", bpm:110, timesig:[4,4],
    notes:26, seconds:17.5, beats:32.0,
-   tests:"起停干净 · 不粘键", desc:"同样六个音，但要求每个音独立起停 —— 考验「按一下、完全抬起、再按下一个」这个最基本的动作序列会不会粘键。",
+   tests:"起停干净 · 不粘键", desc:"要求每个音独立起停 —— 考验「按一下、完全抬起、再按下一个」这个最基本的动作序列会不会粘键。",
    b64:"TVRoZAAAAAYAAAABAeBNVHJrAAABGQD/AxXnjpvkuL3mnInlj6rlsI/nvornvpQA/1EDCFKuAP9YBAQCGAgAkEBkgwCAQABgkD5kgwCAPgBgkDxkgwCAPABgkD5kgwCAPgBgkEBkgwCAQABgkEBkgwCAQABgkEBkhgCAQACBQJA+ZIMAgD4AYJA+ZIMAgD4AYJA+ZIYAgD4AgUCQQGSDAIBAAGCQQ2SDAIBDAGCQQ2SGAIBDAIFAkEBkgwCAQABgkD5kgwCAPgBgkDxkgwCAPABgkD5kgwCAPgBgkEBkgwCAQABgkEBkgwCAQABgkEBkgwCAQABgkEBkgwCAQABgkD5kgwCAPgBgkD5kgwCAPgBgkEBkgwCAQABgkD5kgwCAPgBgkDxkjACAPAAA/y8A"},
   {slug:"ode-to-joy", title:"欢乐颂", level:2, levelName:"简单", bpm:108, timesig:[4,4],
    notes:30, seconds:17.8, beats:32.0,
@@ -3456,7 +3306,7 @@ function analyze(){
   /* 分析完立刻画一张总览 —— 不用等到按播放，
      用户就能先看清「这首曲子手套要做什么、哪些音它按不了」。 */
   refreshRoll(0);
-  renderDepList();       // 参与演奏的手指集合可能刚变过（角色对调），条也要重铺
+  renderDepList();
   renderRollLegend();
   updateLoadHint();      // 换曲子/换筛选后，负载提示要跟着重算
   updateDropStat();      // 丢音数也要重算 —— 它是「补齐」开关有没有用的唯一线索
@@ -3584,69 +3434,51 @@ async function measureStroke(){
 $("#btnStroke").onclick = measureStroke;
 renderStroke();
 
-/* 深度条：一行一根。侧摆那一行不显示"深度"—— 它没有深度可言，
-   显示的是**使能位**（一个开始演奏前定好、之后不变的位置）。 */
+
 function renderDepList(){
   const el = $("#depList"); if(!el) return;
   el.innerHTML = "";
-  for(let s=0;s<6;s++){
-    const latch = isLatch(s);
+  for(let s=0;s<AXES;s++){
+
     el.insertAdjacentHTML("beforeend",
-      '<div class="dep' + (latch ? " latch" : "") + '" data-slot="' + s + '">' +
+      '<div class="dep" data-slot="' + s + '">' +
       '<span class="nm">' + esc(SLOTS[s]) + "</span>" +
       '<span class="bar"><i style="left:0;width:0"></i></span>' +
-      '<span class="pc">' + (latch ? "使能位" : "0%") + "</span></div>");
+      '<span class="pc">0%</span></div>');
   }
-  updateLatchRow();
+
   const n = $("#playSlotsNote");
   if(n) n.innerHTML = "参与演奏的是 <b>" + PLAY_SLOTS.length + " 根</b>：" +
-    PLAY_SLOTS.map(s => esc(SLOTS[s])).join("、") +
-    (LATCH_SLOT >= 0 ? "　·　" + esc(SLOTS[LATCH_SLOT]) + " 不参与演奏，只负责开始前把拇指摆到使能位"
-                     : "");
-}
-function updateLatchRow(){
-  const el = $("#latchRow"); if(!el) return;
-  if(LATCH_SLOT < 0){ el.textContent = ""; return; }
-  const p   = latchPos();
-  const pct = latchPosToPct(p);
-  el.innerHTML = esc(SLOTS[LATCH_SLOT]) + "：" +
-    (p === null ? "<b>还没设使能位</b> —— 去第 3 步 3C 设一下"
-                : "使能位 " + (pct === null ? p : pct + "%") + "（舵机 " + p + "）· "
-                  + (latchAutoOn() ? "演奏前自动到位" : "不自动到位")) +
-    "　·　不参与演奏";
-  const row = $$("#p-play .dep").find(x => +x.dataset.slot === LATCH_SLOT);
-  if(row){
-    const pc = row.querySelector(".pc"), bar = row.querySelector(".bar i");
-    if(pct === null){ pc.textContent = "使能位 —"; bar.style.width = "0%"; }
-    else { pc.textContent = "使能位 " + pct + "%"; bar.style.left = "0"; bar.style.width = pct + "%"; }
-  }
+    PLAY_SLOTS.map(s => esc(SLOTS[s])).join("、");
 }
 
+
 /* ---------- 5.4 播放引擎 ---------- */
-const SLOT_SVG = ["f-thumb","f-thumb","f-index","f-middle","f-ring","f-pinky"];
+const SLOT_SVG = ["f-thumb","f-index","f-middle","f-ring","f-pinky"];
 
 /* 槽位 → 真实舵机 id。
    ⚠️ 不要写 `slot + 1`。演奏引擎曾经用 `MOVE (slot+1)` 当 id，
-   等于假设"槽位 i 的 id 恰好是 i+1" —— 对出厂的 [1,2,3,4,5,6] 碰巧成立，
+   等于假设"槽位 i 的 id 恰好是 i+1" —— 对出厂的 [1,2,3,4,5] 碰巧成立，
    但只要用户动过编号，就会把 A 槽位的校准位置发给 B 号舵机。
    现在固件对 MOVE 有越界闸，那种情况会变成"静默不演奏"（比顶限位安全，但更难查）。
    id 从 STATUS_ALL 的 `SLOT slot=N id=M` 里取，那才是事实。 */
 function slotIdOf(slot){
   const c = S.slots[slot] || {};
   const id = parseInt(c.id, 10);
-  return (id >= 1 && id <= 253) ? id : slot + 1;   // 拿不到就退回老假设
+  if (!Number.isInteger(slot) || !PLAY_SLOTS.includes(slot) || id !== SERVO_IDS[slot]) throw Error("舵机映射未确认");
+  return id;
 }
 
 function slotPos(slot, depth){
   const c = (S.slots[slot] || {});
-  const standby = +c.standby || 0;
-  const target  = c.press === "min" ? (+c.min || 0) : (+c.max || (S.info.range || 4095));
-  const pos = Math.round(standby + (target - standby) * depth);
-  return Math.max(0, Math.min(+(S.info.range || 4095), pos));
+  if(!linearCalibration(c, +S.info.range) || !Number.isFinite(depth) || depth < 0 || depth > 1)
+    throw Error("按压深度或校准端点无效");
+  const standby = +c.standby, target = +c[c.press];
+  return Math.round(standby + (target - standby) * depth);
 }
 function setDepths(arr){
   arr.forEach((d, s) => {
-    if(isLatch(s)) return;          // 侧摆不参与演奏，它的条显示使能位，不跟着事件走
+
     const el = $$("#p-play .dep").find(x => +x.dataset.slot === s);
     if(el){
       el.querySelector(".bar i").style.width = Math.round(d * 100) + "%";
@@ -3664,6 +3496,7 @@ function setDepths(arr){
 }
 
 function stopPlay(safe){
+  S.actionEpoch++;
   S.playing = false;
   stopPosPoll();                 // 闭环的位置轮询跟着停，别在曲终了还占着串口
   if(S.raf) cancelAnimationFrame(S.raf);
@@ -3682,13 +3515,13 @@ function stopPlay(safe){
     S.fireQuiet = 0;
   }
   $("#btnPlay").innerHTML = "▶ 开始演奏";
-  setDepths([0,0,0,0,0,0]);
+  setDepths(Array(AXES).fill(0));
   $("#playRate").textContent = "—";
   silence();                 // 停手也要停声，别让音还挂在响
   drawRoll(0);               // 播放头回起点
   /* 收尾有两条路，别混：
      ① 急停（■ 停止）：SAFE —— 停扫速 + 全部断电，最狠的一条，不问别的先断电。
-        侧摆不用管，SAFE 之后舵机已断电，拇指自己就松了。
+
      ② 演奏奏完 / 手动停：见 finishPlay() —— 用户要的「演奏完全部舵机失能」在这里。 */
   if(safe){
     if(T.connected){
@@ -3705,26 +3538,10 @@ function stopPlay(safe){
   }
 }
 
-/* 演奏收尾。用户的原话：「演奏完之后就要全部舵机失能」。
-   所以默认走**断电**这条路（AUTOOFF_KEY，默认开），而不是原来那条
-   「带电保持 + 只把侧摆送回松开位」。
 
-   为什么结束必须断电：
-     ① 演奏完了手指还带电按在琴键上 —— 舵机一直出力顶着、发烫、耗电，
-        几根手指还会互相较劲发出咝咝声；
-     ② 演奏一结束人就要上手戴/摘手套，带电的舵机被人手硬掰会顶伤齿轮。
-   为什么**先**回位、**后**断电：
-     侧摆那条「回松开位」得趁还带电的时候走 —— 固件里 DISARM 之后
-     MOVE 一律回 motion_not_armed，断电再发等于白跑，拇指会停在
-     "对准琴键"的使能位上，手套戴着别扭。手指那五根不用管：曲子末尾的
-     off 事件已经把它们放开了；中途停的话断完电它们也会自己垂下来。
-   为什么不怕「下次还得重新使能」：▶ 开始演奏时若发现没使能会自动 ARM 一次，
-   用户只要按播放就行，不用回第 4 步。 */
 async function finishPlay(){
-  if(!autoOffOn()){ latchEngage(false); return; }      // 关掉就保持带电，只回松开位（连着弹下一首用）
-  await latchEngage(false);                            // 先回位（此时还带电，走得动）；它自己会清掉 latchApplied
-  /* 等侧摆回位这几百毫秒里，用户可能又按了开始（连着弹两首最常见）——
-     那就别断电了，否则刚发出去的那批 MOVE 会被紧跟着的 DISARM 全部作废。 */
+  if(!autoOffOn()) return;
+
   if(S.playing || !T.connected) return;
   T.fire("DISARM");
   S.needArm = true;      // 本地先记账：下次演奏一律重新 ARM（发 INFO 查回来的值要 400ms 后才到）
@@ -3744,28 +3561,9 @@ $("#closedLoop").onchange = () => {
 };
 
 /* 「奏完失能」开关（默认开）。存浏览器：板子没插着也能先设好。 */
-const AUTOOFF_KEY = "pg_auto_off";
+const AUTOOFF_KEY = "pg_five_auto_off";
 function autoOffOn(){
   try{ return localStorage.getItem(AUTOOFF_KEY) !== "0"; }catch(e){ return true; }
-}
-
-/* 拇指侧摆的**使能**：开始演奏前摆到使能位（"对准琴键"），结束后送回松开位。
-   整场演奏就这两条命令 —— 它不是一根手指，不参与任何一个音的按下。 */
-async function latchEngage(on){
-  if(LATCH_SLOT < 0) return;
-  const id = slotIdOf(LATCH_SLOT);
-  if(on){
-    const p = latchPos();
-    if(!latchAutoOn() || p === null) return;
-    const r = await T.send("MOVE " + id + " " + p + " 0 0 ARM", 2500);
-    S.latchApplied = r.some(l => l.startsWith("OK"));
-    if(S.latchApplied) logLine("侧摆使能到位 " + p + "（" + SLOTS[LATCH_SLOT] + "，整场不再动）", "sys");
-  }else{
-    if(!S.latchApplied) return;
-    S.latchApplied = false;
-    const sb = parseInt((S.slots[LATCH_SLOT] || {}).standby, 10);
-    if(Number.isFinite(sb)) await T.send("MOVE " + id + " " + sb + " 0 0 ARM", 2500);
-  }
 }
 
 $("#btnStop").onclick = () => { stopPlay(true); $("#playTime").textContent = "0.0s"; };
@@ -3776,7 +3574,7 @@ $("#autoOff").onchange = () => {
   const on = $("#autoOff").checked;
   try{ localStorage.setItem(AUTOOFF_KEY, on ? "1" : "0"); }catch(e){}
   logLine(on ? "「奏完失能」已开启：演奏一结束就给全部舵机断电"
-             : "「奏完失能」已关闭：演奏结束后舵机保持带电（只把侧摆送回松开位）", "sys");
+             : "「奏完失能」已关闭：演奏结束后舵机保持带电", "sys");
 };
 
 /* 兜底：**演奏中**直接关页面 / 刷新时，手套还带着电在按 —— 也得断一次电。
@@ -3812,6 +3610,13 @@ $("#btnPlay").onclick = async () => {
      演奏是唯一会发声的入口，所以解锁放在这里。 */
   unlockAudio();
 
+  const request=++S.actionEpoch;
+  if(!await refreshInfo() || !await refreshSlots(false) || !hardwareReady() || request!==S.actionEpoch){
+    if(request!==S.actionEpoch) return;
+    $("#planMsg").className = "msg err";
+    $("#planMsg").textContent = "需要五指固件、ID 1–5 全部在线和有效校准。";
+    return;
+  }
   if(S.info.armed !== "1" || S.needArm){
     const r = await T.send("ARM", 3000);
     if(!r.some(l => l.startsWith("OK"))){
@@ -3820,14 +3625,8 @@ $("#btnPlay").onclick = async () => {
       return;
     }
     S.needArm = false;
-    await refreshInfo();
+    if(!await refreshInfo() || S.info.armed !== "1" || request!==S.actionEpoch) return;
   }
-
-  /* 先把拇指"对准"：侧摆轴走到使能位，然后整场不动。
-     留一小段稳定时间再开第一拍，否则开头的音和摆位挤在一起，看着像抽了一下。 */
-  const hadLatch = latchPos() !== null && latchAutoOn();
-  await latchEngage(true);
-  if(hadLatch) await sleep(200);
 
   const speed = curSpeed();
   const ev = S.plan.events;
@@ -3850,7 +3649,7 @@ $("#btnPlay").onclick = async () => {
   S.t0 = performance.now(); S.startedAt = performance.now();
   $("#btnPlay").innerHTML = "⏸ 暂停";
 
-  const depth = new Array(6).fill(0);
+  const depth = new Array(AXES).fill(0);
   const loopOn = () => $("#loop").checked;
 
   function frame(){
@@ -3980,14 +3779,14 @@ const TONE_LEAD_MS = 10;
      ② **声卡延迟**：物理出声 = 提交时刻 + 固定延迟，所以提交要提前这么多。
    最终提交时刻 = 按下时刻 + 行程×起音点 − 声卡延迟。
    起音点（正）把声音往后推，声卡延迟（正）把它往前拉，两者相抵才是耳朵听到的落点。 */
-const ALIGN_KEY = "pg_align_offset";
+const ALIGN_KEY = "pg_five_align_offset";
 function alignOffset(){
   const v = parseInt(localStorage.getItem(ALIGN_KEY) || "0", 10);
   return Number.isFinite(v) ? Math.max(-80, Math.min(80, v)) : 0;
 }
 
 /* 起音点：声音落在手指行程的百分之多少处（0~90）。存的是百分数。 */
-const ATTACK_KEY = "pg_attack_pct";
+const ATTACK_KEY = "pg_five_attack_pct";
 function attackPct(){
   const v = parseInt(localStorage.getItem(ATTACK_KEY) || "50", 10);
   return Number.isFinite(v) ? Math.max(0, Math.min(90, v)) / 100 : 0.5;
@@ -4182,7 +3981,7 @@ document.addEventListener("pointerdown", function once(){
 }, { once: true });
 
 /* ---------- 5.6 音乐 ↔ 动作 同轴卷帘 ---------- */
-const SLOT_COLOR = ["#1a6ef0", "#7c4dff", "#12a150", "#b5730a", "#e5484d", "#0e9aa7"];
+const SLOT_COLOR = ["#1a6ef0", "#12a150", "#b5730a", "#e5484d", "#0e9aa7"];
 const ROWH = 20;
 const ROLL = { w:760, h:380, off:null, sig:"", t0:0, span:1, head:0 };
 
@@ -4263,7 +4062,7 @@ function updateDropStat(){
     + "把「手指行程时间」调小可以少丢一些，但调小于实际行程会变成抖动。";
 }
 
-/* 下半张只给**参与演奏**的槽位排轨 —— 侧摆整场都不动，给它留一行只会让人以为它坏了 */
+/* 每根手指占一条动作轨。 */
 const rollRows = () => Math.max(1, PLAY_SLOTS.length);
 function rollGeo(){
   /* 上半张 = 卷帘，下半张 = 参与演奏的槽位各一条动作轨；左边留一条给槽位名和刻度 */
@@ -4345,7 +4144,7 @@ function drawRollStatic(){
     g.fillStyle = SLOT_COLOR[e.slot];
     g.fillRect(x, Y(e.note) - 4, Math.max(2, Math.min(w, L.x1 - x)), 8);
   });
-  /* 下半张：参与演奏的槽位各一条轨（侧摆不在里面，它整场不动） */
+  /* 五指动作轨 */
   g.fillStyle = "#f7f9fb";
   g.fillRect(L.x0, L.yBot, W, ROWH * rollRows());
   ons.forEach(e => {
@@ -4408,11 +4207,11 @@ function drawRoll(headMs){
   if(x < L.x0 - 1 || x > L.x1 + 1) return;
 
   g.fillStyle = "rgba(26,110,240,.07)";     // 已播过的部分压一层浅色
-  g.fillRect(L.x0, L.yTop, Math.max(0, x - L.x0), L.yBot + ROWH * 6 - L.yTop);
+  g.fillRect(L.x0, L.yTop, Math.max(0, x - L.x0), L.yBot + ROWH * AXES - L.yTop);
   g.strokeStyle = "#e5484d"; g.lineWidth = 2;
   g.beginPath();
   g.moveTo(Math.round(x) + .5, L.yTop - 2);
-  g.lineTo(Math.round(x) + .5, L.yBot + ROWH * 6);
+  g.lineTo(Math.round(x) + .5, L.yBot + ROWH * AXES);
   g.stroke();
 }
 
@@ -4424,8 +4223,7 @@ function refreshRoll(headMs){
 }
 $("#rollMode").onchange = () => refreshRoll(S.playing ? (performance.now() - S.t0) * curSpeed() : 0);
 
-/* 图例：颜色 ↔ 手指。**只列参与演奏的那些** —— 图里没有侧摆的轨，
-   列出来会让人以为"怎么少了一条"。 */
+
 function renderRollLegend(){
   const el = $("#rollLegend"); if(!el) return;
   el.innerHTML = PLAY_SLOTS.map(s =>
@@ -4435,10 +4233,8 @@ function renderRollLegend(){
     '<span style="display:inline-flex;align-items:center;gap:4px">' +
     '<i style="width:10px;height:10px;border-radius:3px;background:#d7dde5;display:inline-block"></i>丢掉的音</span>' +
     '<span style="display:inline-flex;align-items:center;gap:4px">' +
-    '<i style="width:10px;height:12px;background:linear-gradient(90deg,#fff 0 50%,#1f2733 50% 100%);display:inline-block"></i>起音点（这里出声）</span>' +
-    (LATCH_SLOT >= 0
-      ? '<span style="color:#9aa4b2">' + esc(SLOTS[LATCH_SLOT]) + '（侧摆）不参与演奏，整场不动</span>'
-      : "");
+    '<i style="width:10px;height:12px;background:linear-gradient(90deg,#fff 0 50%,#1f2733 50% 100%);display:inline-block"></i>起音点（这里出声）</span>';
+
 }
 renderRollLegend();
 
@@ -4459,10 +4255,7 @@ $("#btnCopyLog").onclick  = () => navigator.clipboard && navigator.clipboard.wri
 
 /* ======================= 启动 ======================= */
 renderSlots(); renderTest(); renderWizard(); refreshChips();
-/* refreshRoleUI() 里含 renderDepList / renderRollLegend / renderLatch ——
-   启动时漏了它，症状是第 4 步那个白框「现在：1 号 = …，2 号 = …」一直是空的，
-   用户得先点一次「两根轴对调」才看得到自己当前是哪只手。 */
-refreshRoleUI();
+renderDepList();
 updateGates();
 goto(location.hash.slice(1) || "connect");
 
@@ -4476,7 +4269,7 @@ goto(location.hash.slice(1) || "connect");
   renderWizard();
   const done = saved.phase === "done";
   wizSay(done ? "ok" : "warn", done
-    ? "上次已经编完 <b>1~6</b> 号（进度已保存）。要重编请点「重新开始编号」。"
+    ? "上次已经编完 <b>1~5</b> 号（进度已保存）。要重编请点「重新开始编号」。"
     : "接着上次的进度：已经编好 <b>" + saved.assigned.join("、") + "</b> 号，" +
       "下一个是 <b>" + (saved.assigned.length + 1) + "</b> 号。<br>把下一个舵机单独插上，点「检测当前舵机」。");
 })();
@@ -4505,6 +4298,8 @@ if(SIM_ENABLED){
 
 <!-- BEGIN PIANO_GLOVE_SIMPLE_MODE 20260929 -->
 <style>
+#manualFiveRange{display:inline-flex;align-items:center;border-radius:9px;padding:8px 14px;background:#1559ad;color:white;font-weight:700;text-decoration:none;line-height:1.4}
+#manualFiveRange:hover,#manualFiveRange:focus-visible{background:#0d4182;text-decoration:underline}
 body.pg-simple main{max-width:900px;margin:0 auto}
 body.pg-simple main>.simple-only{padding:0 16px}
 body.pg-simple .topbar .t2{display:none}
@@ -4545,26 +4340,21 @@ body.pg-simple #simpleEmergencyStop{background:#fff1f1;border-radius:9px}
   mark(q('#slotBody')?.closest('.tw')); mark(q('#slotBars'));
   q('#slotBars')?.nextElementSibling?.classList.add('simple-extra');
   q('#btnCalAlign')?.closest('.row')?.nextElementSibling?.classList.add('simple-extra');
-  // The current thumb role stays visible; changing the mapping is an engineering task.
-  mark(q('#roleBox'));
-  const roleNote=document.createElement('p');roleNote.className='simple-only hint';
-  roleNote.textContent='先确认按钮名称与实际运动手指一致，尤其拇指按压和侧摆。方向或对应关系不符时先停止，再打开工程设置处理。';
-  q('#roleBox')?.after(roleNote);
+
   q('#p-play')?.querySelectorAll('p.hint').forEach(el=>{
     if(!/断电|校准|完整行程|急停/.test(el.textContent)) mark(el);
   });
   copy('#p-connect .card:first-child h2','连接手套');
-  copy('#p-connect .card:first-child .desc','连接 USB 数据线与舵机电源，等待上方显示“已连接”。');
+  copy('#p-connect .card:first-child .desc','连接 USB 数据线与舵机电源，点击“重新扫描并连接”，等待上方显示“已连接”。');
   copy('#p-cal .card:first-child h2','检查手套');
-  copy('#p-cal .card:first-child .desc','先检查六个关节是否在线；已经完成的编号无需再做。');
-  copy('#p-cal .card:nth-child(2) .desc','只在首次使用、装配改变或行程异常时校准。开始后按下方提示轻缓活动六个关节。');
-  copy('#p-cal .card:nth-child(3) h2','拇指起始位置');
-  copy('#p-cal .card:nth-child(3) .desc','需要调整拇指摆放时使用。滑动后点“试这个位置”会真的运动，合适后保存。');
+  copy('#p-cal .card:first-child .desc','先检查五个关节是否在线；已经完成的编号无需再做。');
+  copy('#p-cal .card:nth-child(2) .desc','只在首次使用、装配改变或行程异常时校准。开始后按下方提示轻缓活动五个关节。');
+
   copy('#p-test .card:first-child h2','逐根试动作');
   copy('#testBody > p.hint','“按一下”会到达校准的最深处后松开。先检查行程和方向，手感不适立即停止。方向调整在工程设置。');
-  copy('#cal2Body > p.hint:last-child','采样时轻缓活动：拇指下压与松开、拇指侧摆与摆回、四指弯曲与伸直。只在舒适的机械范围内活动，不强拉；六路都要采样，异常或幅度不足先不要保存。');
+  copy('#cal2Body > p.hint:last-child','采样时轻缓活动：拇指下压与松开、四指弯曲与伸直。只在舒适的机械范围内活动，不强拉；五路都要采样，逐指核对方向和两个端点后再保存。');
   q('#midiPanel')?.querySelectorAll('p.hint').forEach(el=>{
-    if(el.textContent.includes('为什么结束必须断电')) edits.push({el,old:el.innerHTML,text:'奏完失能会先让拇指侧摆回位，再卸力。摘戴前确认已经卸力；急停直接卸力，下次必须点击开始才重新使能。'});
+    if(el.textContent.includes('为什么结束必须断电')) edits.push({el,old:el.innerHTML,text:'奏完失能会让五根手指卸力。摘戴前确认已经卸力；急停直接卸力，下次必须点击开始才重新使能。'});
     else if(el.textContent.includes('手指行程时间不用填')) edits.push({el,old:el.innerHTML,text:'播放速度改变节奏；100% 幅度使用全部校准行程。“自测”会实际运动，请先确认安全。跟随 MIDI 力度改变按压深度，不代表真实压力测量。'});
   });
   copy('#p-play .card:first-child h2','选择曲目并演奏');
@@ -4609,7 +4399,7 @@ body.pg-simple #simpleEmergencyStop{background:#fff1f1;border-radius:9px}
 (function installStrictActionPreview(){
 'use strict';
 // Candidate file format only. Pure parsing: no transport, timers or motion.
-const FINGER_TO_SLOT = Object.freeze({ 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 });
+const FINGER_TO_SLOT = Object.freeze({ 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 });
 const MAX_DURATION_MS = 300000;
 const MAX_EVENTS = 2000;
 
@@ -4644,7 +4434,7 @@ function parseActionFile(input) {
     previousEnd.set(event.finger, event.t_ms + event.duration_ms);
   }
   const duration_ms = Math.max(...events.map(e => e.t_ms + e.duration_ms));
-  const warnings = ['候选格式，尚未确认甲方认可；解析通过不等于硬件安全或实际动作通过。', '拇指按压对应 ID2；ID1 负责侧摆，并保持行程中点。'];
+  const warnings = ['候选格式。解析通过不等于硬件或实际动作通过。', '按指法 1–5 对应五个按压舵机 ID 1–5。'];
   if (duration_ms > 30000) warnings.push('文件超过 30 秒，交付演示建议拆成较短段落。');
   for (let finger = 1; finger <= 5; finger++) {
     const same = events.filter(e => e.finger === finger);
@@ -4657,42 +4447,74 @@ function parseActionFile(input) {
 
 // Strict, single-hand action execution. No device access until run() is called.
 function actionKV(line){return Object.fromEntries(String(line).split(/\s+/).filter(x=>x.includes('=')).map(x=>{const i=x.indexOf('=');return[x.slice(0,i),x.slice(i+1)];}));}
+// Keep the action executor independent of the debug UI and its connection state.
+const PLAY_SLOTS = Object.freeze([0,1,2,3,4]);
+const AXES = PLAY_SLOTS.length;
+function isFiveAxisFirmware(info){
+  return info?.fw === "PIANO_GLOVE_2" && String(info.axes) === "5" && String(info.first_id) === "1";
+}
+function fivePositions(line){
+  const terms = String(line ?? "").trim().split(/\s+/);
+  if (terms[0] !== "OK" || terms[1] !== "POSALL") return [];
+  const values = terms.slice(2, 2 + AXES);
+  if (values.length !== AXES || !values.every(v => /^-?\d+$/.test(v))
+      || !terms.slice(2 + AXES).every(v => /^\w+=\S+$/.test(v))) return [];
+  return values.map(Number);
+}
+function fiveRows(rows){
+  return rows.length === AXES && PLAY_SLOTS.every(s =>
+    rows.some(d => String(d.slot) === String(s) && String(d.id) === String(s + 1)));
+}
 // Speed 0 on r29 STS is the servo's native maximum; firmware echoes actual_speed=0.
 // Size deadlines with a conservative native rate (the real servo is faster).
 const NATIVE_STS_CPS=2000;
 function motionProfile(info,{requireBench=false}={}){
   const family=info.profile,range=+info.range;if(!((family==='SCS'&&range===1023)||(family==='STS'&&range===4095)))throw Error('舵机型号与量程未确认');
   // r29 STS firmware reports speed 0 = native maximum (bench 0..32767) and no fixed inset;
-  // STS bounds still keep a 5% stroke margin in motionBounds.
-  const sts=family==='STS',native=sts&&info.software_speed==='native_max',speedMin=native?Number(info.bench_speed_min??0):50,speedMax=Number(info.bench_speed_max??(sts?8000:1000)),defaultBenchSpeed=Number(info.bench_default_speed??1000),inset=Number(info.motion_inset??(sts?24:6)),tolerance=Number(info.motion_tolerance??(sts?114:35));
-  if(!Number.isInteger(speedMin)||speedMin<0||speedMin>50||!Number.isInteger(speedMax)||speedMax<50||speedMax>(native?32767:sts?8000:1000)||!Number.isInteger(defaultBenchSpeed)||defaultBenchSpeed<speedMin||defaultBenchSpeed>speedMax||!Number.isInteger(inset)||inset<(native?0:1)||inset>=range/4||!Number.isInteger(tolerance)||tolerance<1||tolerance>=range/4)throw Error('舵机运动参数未确认');
+  // Older 2.2.4 builds omitted motion_inset. Keep their execution clearance
+  // without imposing a minimum span or changing the saved calibration.
+  const legacyClearance = /^2\.2\.4(?:-|$)/.test(String(info.ver)) && info.motion_inset == null;
+  const sts=family==='STS',native=sts&&info.software_speed==='native_max',speedMin=native?Number(info.bench_speed_min??0):50,speedMax=Number(info.bench_speed_max??(sts?8000:1000)),defaultBenchSpeed=Number(info.bench_default_speed??1000),inset=Number(info.motion_inset??0),tolerance=Number(info.motion_tolerance??(sts?114:35));
+  if(!Number.isInteger(speedMin)||speedMin<0||speedMin>50||!Number.isInteger(speedMax)||speedMax<50||speedMax>(native?32767:sts?8000:1000)||!Number.isInteger(defaultBenchSpeed)||defaultBenchSpeed<speedMin||defaultBenchSpeed>speedMax||!Number.isInteger(inset)||inset<0||inset>=range/4||!Number.isInteger(tolerance)||tolerance<1||tolerance>=range/4)throw Error('舵机运动参数未确认');
   if(requireBench&&sts&&(info.bench_sts!=='1'||info.bench_fullstroke!=='1'||info.motion_speed_unit!=='counts_per_s'||info.bench_keep!=='1'||info.bench_feedback!=='1'))throw Error('请更新支持STS归一化同步控制的固件');
-  return {family,range,model:info.model??info.servo_model??null,unit:'counts_per_s',speedMin,speedMax,defaultBenchSpeed,inset,tolerance,feedbackTolerance:sts?24:6,mountTarget:sts?2048:512,mountTolerance:sts?24:6,requiresMount:!sts,normalRawSpeed:sts?1200:200,stages:(sts?[200,400,600,800,1000,2000,4000,8000]:[200,400,600,800,1000]).filter(speed=>speed<=speedMax),keep:info.bench_keep==='1',normalized:!sts||info.motion_speed_unit==='counts_per_s'};
+  return {family,range,legacyClearance,model:info.model??info.servo_model??null,unit:'counts_per_s',speedMin,speedMax,defaultBenchSpeed,inset,tolerance,feedbackTolerance:sts?24:6,mountTarget:sts?2048:512,mountTolerance:sts?24:6,requiresMount:!sts,normalRawSpeed:sts?1200:200,stages:(sts?[200,400,600,800,1000,2000,4000,8000]:[200,400,600,800,1000]).filter(speed=>speed<=speedMax),keep:info.bench_keep==='1',normalized:!sts||info.motion_speed_unit==='counts_per_s'};
 }
 
 function actionGate(info, rows, roles){
   const range=+info.range;
+  if(!isFiveAxisFirmware(info)) throw Error('请连接五指固件，要求 axes=5、first_id=1');
   if(info.fw!=='PIANO_GLOVE_2'||!/^2\.2\.[45](?:-[\w.]+)?$/.test(String(info.ver))||!((info.profile==='STS'&&range===4095)||(info.profile==='SCS'&&range===1023))) throw Error('仅允许经核对的 PIANO_GLOVE_2 / 2.2.4、2.2.5：STS 4095 或 SCS 1023');
-  if(info.calibrated!=='1'||info.armed!=='0'||+info.online!==6||['auto_active','enroll_active','sweep'].some(k=>info[k]!=='0')) throw Error('先停止当前动作，并确认六路在线、已校准且未使能');
-  if(roles.join(',')!=='latch,press,press,press,press,press') throw Error('拇指角色与动作文件映射不符');
-  if(rows.length!==6||new Set(rows.map(r=>+r.slot)).size!==6||new Set(rows.map(r=>+r.id)).size!==6) throw Error('需要六路唯一槽位与舵机 ID');
-  const ordered=Array(6),outside=[];
+  if(info.calibrated!=='1'||info.armed!=='0'||+info.online!==AXES||['auto_active','enroll_active','sweep'].some(k=>info[k]!=='0')) throw Error('先停止当前动作，并确认五路在线、已校准且未使能');
+  if(!Array.isArray(roles)||roles.join(',')!=='press,press,press,press,press') throw Error('需要五个按压槽位');
+  if(!fiveRows(rows)) throw Error('需要五个唯一槽位，依次连接舵机 ID 1–5');
+  const ordered=Array(AXES),outside=[];
   for(const r of rows){
     const s=+r.slot,lo=+r.min,hi=+r.max,rest=+r.standby,pos=+r.pos;
-    const wrap=lo>hi,span=wrap?range+1-lo+hi:hi-lo,inside=p=>wrap?p>=lo||p<=hi:p>=lo&&p<=hi;
-    if(wrap)throw Error('跨零动作路径尚未实测，校准记录可保存，请先核对舵机位置模式。');
-    if(!Number.isInteger(s)||s<0||s>5||!Number.isInteger(+r.id)||+r.id<1||+r.id>253||r.online!=='1'||r.valid!=='1'||![lo,hi,rest,pos].every(Number.isFinite)||lo<0||lo>range||hi<0||hi>range||span<=0||span>range*.9||!inside(rest)||!['min','max'].includes(r.press)) throw Error('槽位 '+s+' 的反馈或校准无效');
-    const requiredCounts=Math.ceil((s===1?30:60)*.65*(range+1)/(info.profile==='SCS'?300:360));
-    if(span<requiredCounts)throw Error('活动幅度不足，请重新校准完整舒适行程。');
-    if(!Number.isInteger(pos)||pos<0||pos>range)throw Error('未读到有效位置，请保持连接。');
+    if(lo>hi || String(r.wrap)==='1')throw Error('跨零动作路径尚未实测，校准记录可保存，请先核对舵机位置模式。');
+    const span=hi-lo;
+    if(r.online!=='1'||r.valid!=='1'||![r.min,r.max,r.standby].every(v=>/^\d+$/.test(String(v)))||
+       lo<0||hi>range||span<=0||rest<lo||rest>hi||!['min','max'].includes(r.press))
+      throw Error('槽位 '+s+' 的反馈或校准无效');
+    if(!/^\d+$/.test(String(r.pos))||pos<0||pos>range)throw Error('未读到有效位置，请保持连接。');
     const startTolerance=Math.floor(span*.15);
     if(pos<lo-startTolerance||pos>hi+startTolerance)outside.push(s);
-    ordered[s]={id:+r.id,rest,press:r.press==='min'?lo:hi,arrivalTolerance:motionProfile(info).tolerance,tolerance:Math.floor(span*.15)};
+    ordered[s]={id:+r.id,rest,press:r.press==='min'?lo:hi,arrivalTolerance:arrivalLimit(span,motionProfile(info).tolerance),tolerance:Math.floor(span*.15)};
   }
-  if(outside.length){const labels=['拇指外展／内收','拇指按压','食指','中指','无名指','小指'];const e=Error(outside.map(s=>labels[s]).join('、')+'当前超出记录范围，请补校准。');e.code='CAL_POSITION_OUTSIDE';e.repairSlots=outside;throw e;}
+  if(outside.length){const labels=['拇指按压','食指','中指','无名指','小指'];const e=Error(outside.map(s=>labels[s]).join('、')+'当前超出记录范围，请补校准。');e.code='CAL_POSITION_OUTSIDE';e.repairSlots=outside;throw e;}
   return ordered;
 }
-function motionBounds(slot,profile){const margin=profile.family==='STS'?Math.max(profile.inset,Math.ceil((slot.high-slot.low)*.05)):profile.inset;const lo=slot.low+margin,hi=slot.high-margin;if(lo>=hi)throw Error('校准行程不足以保留端点余量');return {lo,hi};}
+// Two opposite targets must never pass the same feedback value, even for a one-count stroke.
+function arrivalLimit(span, tolerance){
+  return Math.min(tolerance, Math.max(0, Math.floor((span-1)/2)));
+}
+function motionBounds(slot,profile){
+  const span=slot.high-slot.low;
+  const legacy=profile.family==='STS'?Math.max(24,Math.ceil(span*.05)):6;
+  const inset=profile.legacyClearance?Math.min(legacy,Math.floor((span-1)/2)):profile.inset;
+  const lo=slot.low+inset,hi=slot.high-inset;
+  if(lo>=hi)throw Error('固件允许的控制范围内没有两个不同端点');
+  return {lo,hi};
+}
 class StrictActionExecutor{
   constructor(io,{now=()=>performance.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),progress=()=>{}}={}){this.io=io;this.now=now;this.sleep=sleep;this.progress=progress;this.active=false;this.cancelled=false;this.generation=0;this.pending=0;this.deadline=null;}
   async stop(){this.cancelled=true;await this.io.safe();}
@@ -4701,6 +4523,7 @@ class StrictActionExecutor{
     this.check();const generation=this.generation;this.pending++;let lines;try{lines=await this.io.send(cmd);if(generation!==this.generation||this.cancelled){await this.io.safe();throw Error('已停止，不自动恢复');}this.check();}finally{this.pending--;}
     if(Array.isArray(lines)&&lines.some(l=>l.startsWith('BENCH_DONE')))throw Error('台架安全截止已释放，动作未完成');
     if(!Array.isArray(lines)||lines.some(l=>l.startsWith('ERR'))||!lines.some(l=>l.startsWith('OK ')))throw Error('命令失败：'+cmd+' '+(lines||[]).join(' '));
+    if(cmd==='INFO' && !isFiveAxisFirmware(actionKV(lines.find(l=>l.startsWith('OK INFO ')))))throw Error('五指固件身份未确认，禁止动作');
     if(cmd==='ARM')this.feedbackArmedExpected=true;
     return lines;
   }
@@ -4713,19 +4536,19 @@ class StrictActionExecutor{
       if(validationSpeed!==null){if(!profile.stages.includes(validationSpeed)||!internalSlots)throw Error('档位验证参数无效');file={...file,validationOnly:true,validationSpeed,fullStroke:true,quickDemo:true,benchQuick:info.profile==='STS'||validationSpeed>200};}
       if(file.benchQuick||file.fullStroke||profile.family==='STS'||!internalSlots){
         if((file.benchQuick||file.fullStroke)&&(!internalSlots||file.quickDemo!==true))throw Error('高速展示仅支持已识别的短演示');motionProfile(info,{requireBench:file.benchQuick===true});
-        for(const slot of slots){const {lo,hi}=motionBounds(slot,profile);slot.press=Math.max(lo,Math.min(hi,slot.press));slot.rest=Math.max(lo,Math.min(hi,slot.rest));if(file.fullStroke||!internalSlots){slot.lift=slot.press===lo?hi:lo;slot.midpoint=Math.round((lo+hi)/2);slot.rest=slot.lift;}}
+        for(const slot of slots){const {lo,hi}=motionBounds(slot,profile);slot.arrivalTolerance=arrivalLimit(hi-lo,slot.arrivalTolerance);slot.press=Math.max(lo,Math.min(hi,slot.press));slot.rest=Math.max(lo,Math.min(hi,slot.rest));if(file.fullStroke||!internalSlots){slot.lift=slot.press===lo?hi:lo;slot.midpoint=Math.round((lo+hi)/2);slot.rest=slot.lift;}}
       }
-      if(file.holdThumbSide||!internalSlots){const midpoint=Math.round((slots[0].low+slots[0].high)/2),holdPosition=(file.rhythmDemo||!internalSlots)?slots[0].lift:midpoint;slots[0]={...slots[0],holdMidpoint:true,holdPosition,midpoint,rest:holdPosition,press:holdPosition,lift:holdPosition};}
+
       if(!((await this.command('RATE')).some(l=>/^OK RATE active=0(?:\s|$)/.test(l))))throw Error('请先停止后台测速');
-      const map={1:1,2:2,3:3,4:4,5:5};
+
       const events=[];
       if(!Array.isArray(file.events)||!file.events.length)throw Error('没有动作');
       for(const e of file.events){
         if(!Number.isFinite(e.t_ms)||e.t_ms<0||!Number.isFinite(e.duration_ms))throw Error('动作时值无效');
-        if(internalSlots&&(!Number.isInteger(e.slot)||e.slot<0||e.slot>5))throw Error('动作槽位必须为0–5');
+        if(internalSlots&&(!Number.isInteger(e.slot)||e.slot<0||e.slot>=AXES))throw Error('动作槽位必须为0–4');
         if((file.benchQuick||file.fullStroke)&&e.amplitude!==1)throw Error('高速全幅演示幅度必须为100%');
         if(e.duration_ms<(internalSlots&&file.quickDemo?40:120)||e.duration_ms>4000)throw Error('每次按住须在 120–4000 ms 内；请在训练器调整时值');
-        const slot=internalSlots?e.slot:map[e.finger];if(!Number.isInteger(slot))throw Error('指法无效');
+        const slot=internalSlots?e.slot:e.finger-1;if(!PLAY_SLOTS.includes(slot))throw Error('指法无效');
         events.push({t:e.t_ms,on:true,s:slot},{t:e.t_ms+e.duration_ms,on:false,s:slot});
       }
       events.sort((a,b)=>a.t-b.t||Number(a.on)-Number(b.on));
@@ -4735,7 +4558,7 @@ class StrictActionExecutor{
       await this.command('ARM');
       const armed=actionKV((await this.command('INFO')).find(l=>l.startsWith('OK INFO ')));
       if(armed.armed!=='1')throw Error('使能未确认');
-      if(!internalSlots)await this.reach(slots.map((_,slot)=>({slot,amplitude:1})),slots,info,false,runStarted,0,1,true,false,{phase:'lift'});else if(file.holdThumbSide&&!file.rhythmDemo)await this.reach([{slot:0,amplitude:1}],slots,info,false,runStarted,0,1,true,file.benchQuick===true,{speed:file.benchQuick?file.runtimeSpeed:null,phase:'midpoint'});
+      if(!internalSlots)await this.reach(slots.map((_,slot)=>({slot,amplitude:1})),slots,info,false,runStarted,0,1,true,false,{phase:'lift'});
       if(internalSlots)return file.rhythmDemo?await this.runRhythmDemo(file,slots,info,runStarted):await this.runServoGroups(file,slots,info);
       let targets=new Map(),positions=[],nextPoll=0,index=0;
       const range=Number(info.range),tol=info.profile==='SCS'?6:24,speed=info.profile==='SCS'?200:1200,start=this.now();
@@ -4744,11 +4567,11 @@ class StrictActionExecutor{
         // Read every 40 ms, including while waiting for the next note.
         if(now>=nextPoll){
           const line=(await this.command('POSALL')).find(l=>l.startsWith('OK POSALL '));
-          positions=(line||'').split(/\s+/).slice(2,8).map(Number);
-          if(positions.length!==6||positions.some(p=>!Number.isInteger(p)||p<0||p>range))throw Error('位置反馈丢失，执行已中止');
+          positions=fivePositions(line);
+          if(positions.length!==AXES||positions.some(p=>!Number.isInteger(p)||p<0||p>range))throw Error('位置反馈丢失，执行已中止');
           positions.forEach((p,s)=>{if(p<(slots[s].hardwareLow??0)||p>(slots[s].hardwareHigh??range))throw Error('ID '+slots[s].id+' 反馈越出硬件范围，已停止');if(p<slots[s].low-slots[s].tolerance||p>slots[s].high+slots[s].tolerance)throw Error('ID '+slots[s].id+' 反馈越出校准范围，已停止');});
           now=this.now();elapsed=now-start;nextPoll=now+40;
-          for(const [s,g] of targets){if(Math.min(Math.abs(positions[s]-g.pos),range+1-Math.abs(positions[s]-g.pos))<=slots[s].arrivalTolerance)targets.delete(s);else if(now-g.at>g.timeout)throw Error('ID '+slots[s].id+' 未到位：目标 '+g.pos+'，实际 '+positions[s]+'，允许误差 '+slots[s].arrivalTolerance+'，已停止');}
+          for(const [s,g] of targets){if(Math.abs(positions[s]-g.pos)<=slots[s].arrivalTolerance)targets.delete(s);else if(now-g.at>g.timeout)throw Error('ID '+slots[s].id+' 未到位：目标 '+g.pos+'，实际 '+positions[s]+'，允许误差 '+slots[s].arrivalTolerance+'，已停止');}
         }
         // Off events always sort before on at the same timestamp; no events are skipped.
         if(index<events.length&&events[index].t<=elapsed){
@@ -4776,13 +4599,13 @@ class StrictActionExecutor{
   async runRhythmDemo(file,slots,info,lifecycleStarted=this.now()){
     const profile=motionProfile(info,{requireBench:true});
     if(info.bench_group!=='1'||!file.fullStroke||!file.benchQuick||!file.quickDemo)throw Error('节奏展示需要已更新同步控制固件');
-    if(file.events.some(e=>![1,2,3,4,5].includes(e.slot)))throw Error('节奏曲目仅支持五根手指，拇指侧摆保持休止');
+    if(file.events.some(e=>!PLAY_SLOTS.includes(e.slot)))throw Error('节奏曲目只支持五指按压');
     if(!Number.isFinite(file.duration_ms)||file.duration_ms<=0||file.duration_ms>9000)throw Error('节奏片段最多9秒');
     const events=[];for(const e of file.events){if(e.t_ms+e.duration_ms>file.duration_ms)throw Error('动作超出曲目时长');events.push({t:e.t_ms,on:true,s:e.slot},{t:e.t_ms+e.duration_ms,on:false,s:e.slot});}
     events.sort((a,b)=>a.t-b.t||Number(a.on)-Number(b.on));const batches=[];for(const e of events){let batch=batches.at(-1);if(!batch||batch.t!==e.t){batch={t:e.t,events:[]};batches.push(batch);}if(batch.events.some(v=>v.s===e.s))throw Error('同指抬起与按下需要留出行程时间');batch.events.push(e);}
     if(batches.some((batch,i)=>batch.t-(i?batches[i-1].t:0)>1050))throw Error('片段停顿过长，请选连续的短乐句');
     // All five playing fingers rest at their lifted endpoint, including rests and unused fingers.
-    slots=slots.map((slot,s)=>s===0?{...slot,holdPosition:slot.holdPosition??slot.lift,press:slot.holdPosition??slot.lift,rest:slot.holdPosition??slot.lift,holdMidpoint:true}:slot);
+
     const started=lifecycleStarted,all=slots.map((_,slot)=>({slot,amplitude:1}));let watchdog;this.feedbackMetrics={start:started,samples:0};this.deadline=started+10000;
     const execute=async()=>{
       await this.reach(all,slots,info,false,started,0,batches.length,true,true,{speed:file.runtimeSpeed??profile.defaultBenchSpeed,phase:'lift'});
@@ -4796,13 +4619,13 @@ class StrictActionExecutor{
             // Reference the measured start of this leg, never the nominal opposite
             // endpoint: a finger stalled at mid-stroke cannot pass both directions.
             const travel=Math.abs(goal.pos-goal.from),progress=(positions[slot]-goal.from)*Math.sign(goal.pos-goal.from);
-            if(Math.abs(positions[slot]-goal.pos)<=profile.tolerance||travel>0&&progress>=travel*.5)pending.delete(slot);}
+            if(Math.abs(positions[slot]-goal.pos)<=arrivalLimit(travel,profile.tolerance)||travel>0&&progress>=travel*.5)pending.delete(slot);}
           this.progress({elapsed,index,groupIndex:index,total:batches.length,positions,targets:[...pending].map(([slot,g])=>({slot,pos:g.pos})),feedback:true,rhythm:true,pressedSlots:[...pressedSlots],...this.feedbackStats()});}
         if(info.bench_feedback==='1'&&(positions.armed!=='1'||positions.bench_active!=='1'))throw Error('节奏展示已被安全释放，请重新开始');
         if(info.bench_feedback!=='1'&&now>=nextInfo){const state=actionKV((await this.command('INFO')).find(l=>l.startsWith('OK INFO ')));if(state.armed!=='1')throw Error('节奏展示已被安全释放，请重新开始');now=this.now();elapsed=now-scoreStarted;nextInfo=now+200;}
         if(index<batches.length&&elapsed>=batches[index].t){const batch=batches[index];if(elapsed-batch.t>100)throw Error('节奏延迟超过100毫秒，已停止，不追赶旧动作');
           for(const e of batch.events)if(pending.has(e.s))throw Error('ID '+slots[e.s].id+' 上一动作未到位，节奏过快');
-          const targets=Array(6).fill(512);slots.forEach((slot,s)=>{if(slot.id<1||slot.id>6)throw Error('节奏展示需要ID1–6');targets[slot.id-1]=positions[s];});let mask=0;for(const e of batch.events){targets[slots[e.s].id-1]=e.on?slots[e.s].press:slots[e.s].lift;mask|=1<<(slots[e.s].id-1);}
+          const targets=Array(AXES).fill(512);slots.forEach((slot,s)=>{if(slot.id<1||slot.id>AXES)throw Error('节奏展示需要ID1–5');targets[slot.id-1]=positions[s];});let mask=0;for(const e of batch.events){targets[slots[e.s].id-1]=e.on?slots[e.s].press:slots[e.s].lift;mask|=1<<(slots[e.s].id-1);}
           const at=this.now(),lines=await this.command('BENCH GROUP 0x'+mask.toString(16)+' '+targets.join(' ')+' '+(file.runtimeSpeed??profile.defaultBenchSpeed)),ack=actionKV(lines.find(l=>l.startsWith('OK BENCH GROUP ')));
           if(info.bench_feedback==='1'&&(ack.armed!=='1'||ack.bench_active!=='1'))throw Error('节奏控制状态未确认');
           if(ack.readback!=='1'||+ack.count!==batch.events.length||parseInt(ack.mask)!==mask||+ack.speed!==(file.runtimeSpeed??profile.defaultBenchSpeed))throw Error('节奏组合写入未完整确认');
@@ -4836,49 +4659,39 @@ class StrictActionExecutor{
   }
   async runValidation({speed}={},roles){
     if(![200,400,600,800,1000,2000,4000,8000].includes(speed))throw Error('请选择当前型号支持的速度档位');
-    const plan={quickDemo:true,fullStroke:true,events:Array.from({length:6},(_,slot)=>({slot,t_ms:slot*100,duration_ms:60,amplitude:1}))};
+    const plan={quickDemo:true,fullStroke:true,events:Array.from({length:AXES},(_,slot)=>({slot,t_ms:slot*100,duration_ms:60,amplitude:1}))};
     return this.run(plan,roles,{internalSlots:true,validationSpeed:speed});
   }
   async runSpeedTest(options,roles,onProgress=()=>{}){
     if(this.active||this.pending)throw Error('已有动作正在执行或正在停止');
-    const selected=options?.slots??[1,2,3,4,5],requestedAmplitudes=options?.amplitudes,amplitudes=requestedAmplitudes??[.2,.4,.6,.8,1],cycles=options?.cycles??3;
-    if(!Array.isArray(selected)||!selected.length||selected.some(s=>!Number.isInteger(s)||s<1||s>5)||new Set(selected).size!==selected.length||!Array.isArray(amplitudes)||!amplitudes.length||amplitudes.some(a=>!Number.isFinite(a)||a<=0||a>1)||!Number.isInteger(cycles)||cycles<2||cycles>10)throw Error('测速参数无效');
+    const selected=options?.slots??PLAY_SLOTS.slice(),requestedAmplitudes=options?.amplitudes,amplitudes=requestedAmplitudes??[.2,.4,.6,.8,1],cycles=options?.cycles??3;
+    if(!Array.isArray(selected)||!selected.length||selected.some(s=>!Number.isInteger(s)||s<0||s>=AXES)||new Set(selected).size!==selected.length||!Array.isArray(amplitudes)||!amplitudes.length||amplitudes.some(a=>!Number.isFinite(a)||a<=0||a>1)||!Number.isInteger(cycles)||cycles<2||cycles>10)throw Error('测速参数无效');
     this.active=true;this.cancelled=false;this.deadline=null;this.feedbackMetrics=null;this.lastPositions=null;this.feedbackRetries=0;this.feedbackArmedExpected=false;this.generation++;const results=[];
     try{
       const {info,slots}=await this.prepare(roles);
       const initial=actionKV((await this.command('RATE')).find(l=>l.startsWith('OK RATE ')));if(initial.active!=='0')throw Error('先停止当前测速');
       if(info.profile==='SCS'||info.bench_sts==='1')return await this.runFeedbackSpeedTest({selected,amplitudes,cycles,speed:options?.speed},slots,info,onProgress);
       throw Error('请更新支持STS归一化同步控制的固件');
-      if(requestedAmplitudes===undefined)amplitudes.splice(0,amplitudes.length,.2,.4,.6,.8,1);
-      const mask='0x'+selected.reduce((m,s)=>m|(1<<s),0).toString(16);
-      for(const amplitude of amplitudes){
-        await this.command('RATE '+mask+' 0 30 '+Math.round(amplitude*100)+' '+cycles);
-        const start=this.now();let state;
-        do{this.check();await this.sleep(80);const lines=await this.command('RATE');if(lines.some(l=>l.startsWith('RATE_FAILED')))throw Error('测速未到位，已停止');state=actionKV(lines.find(l=>l.startsWith('OK RATE ')));onProgress({amplitude,slots:selected,cycles,done:state.done,active:state.active==='1',results:[...results]});if(this.now()-start>45000)throw Error('测速超时，已停止');}while(state.active==='1');
-        const full=+state.full_ms,hz=+state.hz;
-        if(state.valid!=='1'||+state.lost!==0||state.done!==cycles+'/'+cycles||!Number.isFinite(full)||full<=0||!Number.isFinite(hz)||hz<=0)throw Error('测速反馈不完整，不能认定频率');
-        results.push({amplitude,slots:selected.filter(slot=>slot!==0),heldSlots:[0],cycles,full_ms:full,hz,feedbackVerified:true});onProgress({amplitude,results:[...results],completed:results.length===amplitudes.length});
-      }
-      return {completed:true,results,feedbackRetries:this.feedbackRetries??0};
+
     }finally{this.cancelled=true;this.deadline=null;this.generation++;try{await this.io.safe();}finally{this.active=false;}}
   }
   async runFeedbackSpeedTest({selected,amplitudes,cycles,speed:requestedSpeed},slots,info,onProgress){
     const profile=motionProfile(info,{requireBench:true}),speed=requestedSpeed??profile.defaultBenchSpeed;if(!Number.isInteger(speed)||speed<profile.speedMin||speed>profile.speedMax)throw Error('测速速度超出当前型号范围');
     if(selected.length!==1&&selected.length!==5)throw Error('请选择单指或五指同步测速');if(info.bench_group!=='1')throw Error('请更新支持同步控制的固件');
-    const base=slots.map(slot=>{const {lo,hi}=motionBounds(slot,profile);const press=slot.press<=lo?lo:hi,lift=press===lo?hi:lo;const midpoint=Math.round((lo+hi)/2);return {...slot,press:slot.id===1?midpoint:press,lift:slot.id===1?midpoint:lift,rest:slot.id===1?midpoint:lift,midpoint,holdMidpoint:slot.id===1};});
+    const base=slots.map(slot=>{const {lo,hi}=motionBounds(slot,profile);const press=slot.press<=lo?lo:hi,lift=press===lo?hi:lo;const midpoint=Math.round((lo+hi)/2);return {...slot,press,lift,rest:lift,midpoint};});
     const started=this.now(),results=[];let watchdog;const budget=profile.family==='STS'?Math.min(180000,Math.max(45000,(2*cycles+2)*amplitudes.reduce((n,a)=>n+Math.max(...base.map(s=>Math.abs(s.press-s.lift)*a))/speed*1000+2000,0))):45000;this.deadline=started+budget;this.feedbackMetrics={start:started,samples:0};
     const execute=async()=>{
       await this.command('ARM');if(actionKV((await this.command('INFO')).find(l=>l.startsWith('OK INFO '))).armed!=='1')throw Error('使能未确认');
       for(const amplitude of amplitudes){
         this.check();const scaled=base.map(slot=>{const center=(slot.lift+slot.press)/2,lift=Math.round(center+(slot.lift-center)*amplitude),press=Math.round(center+(slot.press-center)*amplitude);return {...slot,lift,rest:lift,press,measurementTolerance:amplitude<1?Math.max(profile.feedbackTolerance,Math.min(profile.tolerance,Math.floor(Math.abs(slot.press-slot.lift)*amplitude*.25))):profile.tolerance};});
-        if(scaled.some((slot,index)=>selected.includes(index)&&!slot.holdMidpoint&&Math.abs(slot.press-slot.lift)<profile.feedbackTolerance*2))throw Error('测速幅度过小，无法区分反馈噪声');
+        if(scaled.some((slot,index)=>selected.includes(index)&&Math.abs(slot.press-slot.lift)<profile.feedbackTolerance*2))throw Error('测速幅度过小，无法区分反馈噪声');
         const group=selected.map(slot=>({slot,amplitude:1})),cfg={speed,scaledTolerance:true};
-        await this.reach([{slot:0,amplitude:1},...group],scaled,info,false,started,0,cycles,true,true,{...cfg,phase:'lift'});
+        await this.reach(group,scaled,info,false,started,0,cycles,true,true,{...cfg,phase:'lift'});
         const measureStart=this.now();let completedCycles=0;const legMetrics=[];
         for(let cycle=0;cycle<cycles;cycle++){this.check();legMetrics.push(await this.reach(group,scaled,info,true,started,cycle,cycles,true,true,cfg));this.check();legMetrics.push(await this.reach(group,scaled,info,false,started,cycle,cycles,true,true,{...cfg,phase:'lift'}));completedCycles++;onProgress({amplitude,slots:[...selected],cycles,done:completedCycles+'/'+cycles,active:true,results:[...results],...this.feedbackStats()});}
         const fullElapsed=this.now()-measureStart;if(!Number.isFinite(fullElapsed)||fullElapsed<=0||completedCycles!==cycles)throw Error('测速时间或反馈不完整，不能认定频率');
-        const result={amplitude,slots:selected.filter(slot=>slot!==0),heldSlots:[0],cycles,full_ms:fullElapsed/cycles,hz:cycles*1000/fullElapsed,elapsed_ms:fullElapsed,feedbackVerified:true,protocol:info.profile==='SCS'?'scs-feedback-ensemble-v1':'sts-feedback-ensemble-v1',family:info.profile,speed,speedUnit:profile.unit,performance:{commandMs:legMetrics.reduce((n,l)=>n+l.command_ms,0),preflightMs:legMetrics.reduce((n,l)=>n+l.preflight_ms,0),feedbackWaitMs:legMetrics.reduce((n,l)=>n+l.feedback_wait_ms,0),KEEP_calls:legMetrics.reduce((n,l)=>n+(l.KEEP_calls??0),0),INFO_calls:legMetrics.reduce((n,l)=>n+l.INFO_calls,0),POSALL_calls:legMetrics.reduce((n,l)=>n+l.POSALL_calls,0),legs:legMetrics},...this.feedbackStats()};
-        await this.reach([{slot:0,amplitude:1},...group],scaled,info,false,started,cycles,cycles,true,true,{...cfg,phase:'midpoint'});
+        const result={amplitude,slots:[...selected],heldSlots:[],cycles,full_ms:fullElapsed/cycles,hz:cycles*1000/fullElapsed,elapsed_ms:fullElapsed,feedbackVerified:true,protocol:info.profile==='SCS'?'scs-feedback-ensemble-v1':'sts-feedback-ensemble-v1',family:info.profile,speed,speedUnit:profile.unit,performance:{commandMs:legMetrics.reduce((n,l)=>n+l.command_ms,0),preflightMs:legMetrics.reduce((n,l)=>n+l.preflight_ms,0),feedbackWaitMs:legMetrics.reduce((n,l)=>n+l.feedback_wait_ms,0),KEEP_calls:legMetrics.reduce((n,l)=>n+(l.KEEP_calls??0),0),INFO_calls:legMetrics.reduce((n,l)=>n+l.INFO_calls,0),POSALL_calls:legMetrics.reduce((n,l)=>n+l.POSALL_calls,0),legs:legMetrics},...this.feedbackStats()};
+        await this.reach(group,scaled,info,false,started,cycles,cycles,true,true,{...cfg,phase:'midpoint'});
         results.push(result);onProgress({amplitude,results:[...results],completed:results.length===amplitudes.length,active:false});
       }
       return {completed:true,results,feedbackRetries:this.feedbackRetries??0};
@@ -4890,14 +4703,15 @@ class StrictActionExecutor{
       const rows=(await this.command('STATUS_ALL')).filter(l=>l.startsWith('SLOT ')).map(actionKV);
       const slots=actionGate(info,rows,roles);
       const checks=(await this.command('ARM CHECK')).filter(l=>l.startsWith('ARM_CHECK_SLOT ')).map(actionKV);
-      if(checks.length!==6||new Set(checks.map(r=>+r.slot)).size!==6)throw Error('六台舵机准备检查未完整收到，请保持连接后再开始');
-      for(let slot=0;slot<6;slot++){const check=checks.find(r=>+r.slot===slot),row=rows.find(r=>+r.slot===slot),low=+check?.min,high=+check?.max;
+      if(checks.length!==AXES||new Set(checks.map(r=>+r.slot)).size!==AXES)throw Error('五台舵机准备检查未完整收到，请保持连接后再开始');
+      for(let slot=0;slot<AXES;slot++){const check=checks.find(r=>+r.slot===slot),row=rows.find(r=>+r.slot===slot),low=+check?.min,high=+check?.max;
         if(!check||+check.id!==slots[slot].id||check.ok!=='1'||check.torque!=='0'||!Number.isInteger(low)||!Number.isInteger(high)||low<0||high>+info.range||low>=high)throw Error('ID '+slots[slot].id+' 的准备状态未确认，请保持手不动后再开始');
         const lo=Math.max(+row.min,low),hi=Math.min(+row.max,high);
         const startTolerance=Math.floor((+row.max-+row.min)*.15);
         if(lo>=hi||!Number.isInteger(+check.pos)||+check.pos<low||+check.pos>high||+check.pos<lo-startTolerance||+check.pos>hi+startTolerance)throw Error('ID '+slots[slot].id+' 当前超出可控制范围，请轻轻回到已标红行程内');
         if(slots[slot].rest<lo||slots[slot].rest>hi)throw Error('ID '+slots[slot].id+' 自然放松位置超出硬件控制范围，需调整安装位置');
         slots[slot].press=Math.max(lo,Math.min(hi,slots[slot].press));slots[slot].low=lo;slots[slot].high=hi;slots[slot].hardwareLow=low;slots[slot].hardwareHigh=high;slots[slot].tolerance=startTolerance;
+        slots[slot].arrivalTolerance=arrivalLimit(hi-lo,slots[slot].arrivalTolerance);
       }
       await this.positions(slots,+info.range);
       return {info,slots};
@@ -4905,9 +4719,9 @@ class StrictActionExecutor{
   async positions(slots,range){
     let line,state,positions,retries=0;
     for(let attempt=0;attempt<2;attempt++){
-      line=(await this.command('POSALL')).find(l=>l.startsWith('OK POSALL '));state=actionKV(line);positions=(line||'').split(/\s+/).slice(2,8).map(Number);
+      line=(await this.command('POSALL')).find(l=>l.startsWith('OK POSALL '));state=actionKV(line);positions=fivePositions(line);
       if(state.armed==='0'&&this.feedbackArmedExpected)throw Error('位置反馈显示已释放，执行已停止');
-      const complete=positions.length===6&&positions.every(p=>Number.isInteger(p)&&p>=0&&p<=range);
+      const complete=positions.length===AXES&&positions.every(p=>Number.isInteger(p)&&p>=0&&p<=range);
       if(complete)break;
       if(attempt===1||state.armed==='0'){const lost=positions.map((p,i)=>Number.isInteger(p)&&p>=0?null:(slots[i]?.id??i+1)).filter(v=>v!=null);throw Error(lost.length>1?'位置反馈丢失：'+lost.join('、')+' 号舵机同时掉线，多半是电源一下顶不住（几根手指同时全速换方向），已停止。等几秒再试，或换更大的舵机电源':lost.length?'位置反馈丢失：'+lost[0]+' 号舵机没回应，已停止。检查它的线有没有松':'位置反馈丢失，已停止');} // 11-04 用户：动半下就“反馈丢失”，要说清是哪个、为什么
       this.feedbackRetries=(this.feedbackRetries??0)+1;retries++;this.check();
@@ -4924,15 +4738,16 @@ class StrictActionExecutor{
     const modern=bench&&info.bench_feedback==='1',cached=modern&&this.lastPositions?.positions.armed==='1'&&this.lastPositions.positions.bench_active==='1'&&this.now()-this.lastPositions.at<=100;
     const profile=motionProfile(info,{requireBench:bench}),before=cached?this.lastPositions.positions:await this.positions(slots,+info.range),speed=requestedSpeed??(bench?profile.defaultBenchSpeed:profile.normalRawSpeed),goals=new Map(),arrivals=new Map();let legDeadline=Infinity,issuedAt=null,KEEP_calls=0,lastKeepAt=null,POSALL_calls=cached?0:1+(before.retries??0);
     if(bench&&(!Number.isInteger(speed)||speed<profile.speedMin||speed>profile.speedMax))throw Error('台架档位无效');
-    for(const event of group){const s=event.slot,a=event.amplitude??1;if(!Number.isFinite(a)||a<=0||a>1)throw Error('动作幅度无效');const pos=slots[s].holdMidpoint?(slots[s].holdPosition??slots[s].midpoint):phase==='lift'?slots[s].lift:phase==='midpoint'?slots[s].midpoint:on?Math.round(slots[s].rest+(slots[s].press-slots[s].rest)*a):slots[s].rest;
+    for(const event of group){const s=event.slot,a=event.amplitude??1;if(!Number.isFinite(a)||a<=0||a>1)throw Error('动作幅度无效');const pos=phase==='lift'?slots[s].lift:phase==='midpoint'?slots[s].midpoint:on?Math.round(slots[s].rest+(slots[s].press-slots[s].rest)*a):slots[s].rest;
       if(!Number.isInteger(pos)||pos<slots[s].low||pos>slots[s].high)throw Error('动作目标超出校准范围');
-      const travel=Math.abs(before[s]-pos),tolerance=bench&&scaledTolerance&&phase!=='midpoint'&&!slots[s].holdMidpoint?(slots[s].measurementTolerance??profile.tolerance):profile.tolerance;
+      const travel=Math.abs(before[s]-pos), configured=bench&&scaledTolerance&&phase!=='midpoint'?(slots[s].measurementTolerance??profile.tolerance):profile.tolerance;
+      const tolerance=arrivalLimit(Math.abs(slots[s].press-(slots[s].lift??slots[s].rest)), configured);
       if(goals.has(s))throw Error('同一动作槽位重复');goals.set(s,{pos,tolerance,at:null,travel,timeout:bench?(profile.keep?Math.min(20000,Math.max(1200,travel/speed*1000+1000)):1000):Math.min(6000,Math.max(1200,travel/speed*1000+1000))});}
     if(modern&&before.armed!=='1')throw Error('台架已释放，停止当前档位');
     if(bench&&!modern){const state=actionKV((await this.command('INFO')).find(l=>l.startsWith('OK INFO ')));if(state.armed!=='1')throw Error('台架已释放，停止当前档位');}
     if(bench&&group.length>1){
-      if(slots.some(slot=>!Number.isInteger(slot.id)||slot.id<1||slot.id>6))throw Error('组合动作需要ID1–6');
-      const targets=Array(6).fill(512);slots.forEach((slot,s)=>targets[slot.id-1]=before[s]);let mask=0;for(const [s,g]of goals){targets[slots[s].id-1]=g.pos;mask|=1<<(slots[s].id-1);}
+      if(slots.some(slot=>!Number.isInteger(slot.id)||slot.id<1||slot.id>AXES))throw Error('组合动作需要ID1–5');
+      const targets=Array(AXES).fill(512);slots.forEach((slot,s)=>targets[slot.id-1]=before[s]);let mask=0;for(const [s,g]of goals){targets[slots[s].id-1]=g.pos;mask|=1<<(slots[s].id-1);}
       const at=this.now();issuedAt=at;legDeadline=at+Math.max(...[...goals.values()].map(g=>g.timeout));for(const g of goals.values())g.at=at;
       const lines=await this.command('BENCH GROUP 0x'+mask.toString(16)+' '+targets.join(' ')+' '+speed),ack=actionKV(lines.find(l=>l.startsWith('OK BENCH GROUP ')));
       if(modern&&(ack.armed!=='1'||ack.bench_active!=='1'))throw Error('组合控制状态未确认');
@@ -4942,7 +4757,7 @@ class StrictActionExecutor{
     while(goals.size){POSALL_calls++;this.check();const positions=await this.positions(slots,+info.range),now=this.now();POSALL_calls+=positions.retries??0;if(modern&&(positions.armed!=='1'||positions.bench_active!=='1'))throw Error('台架截止已释放，不能判定到位');for(const [s,g]of goals){if(now-g.at>=g.timeout)throw Error('ID '+slots[s].id+' 未到位：目标 '+g.pos+'，实际 '+positions[s]+'，允许误差 '+g.tolerance+'，已停止');const error=Math.abs(positions[s]-g.pos);if(error<=g.tolerance&&!arrivals.has(s))arrivals.set(s,{id:slots[s].id,slot:s,target:g.pos,current:positions[s],error,tolerance:profile.tolerance,completionTolerance:g.tolerance,elapsed_ms:now-g.at,issued_ms:g.at,observed_ms:now});if(error<=g.tolerance)goals.delete(s);}
       if(goals.size&&bench&&profile.keep&&now-lastKeepAt>=400){this.check();if(now>=legDeadline)throw Error('台架到位确认超时，已停止');const keep=actionKV((await this.command('BENCH KEEP')).find(l=>l.startsWith('OK BENCH KEEP ')));if(keep.active!=='1'||keep.armed!=='1')throw Error('台架保持未确认，已停止');lastKeepAt=this.now();KEEP_calls++;}
       if(!goals.size&&bench&&!modern){const state=actionKV((await this.command('INFO')).find(l=>l.startsWith('OK INFO ')));if(state.armed!=='1')throw Error('台架截止已释放，不能判定到位');if(this.now()>=legDeadline)throw Error('台架到位确认超时，已停止');}
-      this.progress({elapsed:now-start,index,groupIndex:index,total,slots:group.map(e=>e.slot),on,state:phase??(on?'press':'release'),phase:phase??(on?'press':'release'),speed,positions,...this.feedbackStats(),targets:group.map(e=>({slot:e.slot,pos:slots[e.slot].holdMidpoint?(slots[e.slot].holdPosition??slots[e.slot].midpoint):phase==='lift'?slots[e.slot].lift:phase==='midpoint'?slots[e.slot].midpoint:on?Math.round(slots[e.slot].rest+(slots[e.slot].press-slots[e.slot].rest)*(e.amplitude??1)):slots[e.slot].rest})),feedback:true});if(goals.size)await this.sleep(quick?1:30);}
+      this.progress({elapsed:now-start,index,groupIndex:index,total,slots:group.map(e=>e.slot),on,state:phase??(on?'press':'release'),phase:phase??(on?'press':'release'),speed,positions,...this.feedbackStats(),targets:group.map(e=>({slot:e.slot,pos:phase==='lift'?slots[e.slot].lift:phase==='midpoint'?slots[e.slot].midpoint:on?Math.round(slots[e.slot].rest+(slots[e.slot].press-slots[e.slot].rest)*(e.amplitude??1)):slots[e.slot].rest})),feedback:true});if(goals.size)await this.sleep(quick?1:30);}
     return {phase:phase??(on?'press':'lift'),elapsed_ms:this.now()-legStarted,preflight_ms:issuedAt-legStarted,command_ms:feedbackStarted-issuedAt,feedback_wait_ms:this.now()-feedbackStarted,INFO_calls:bench&&!modern?2:0,KEEP_calls,POSALL_calls,arrivals:[...arrivals.values()].sort((a,b)=>a.id-b.id)};
   }
   async runServoGroups(file,slots,info){
@@ -4960,7 +4775,7 @@ class StrictActionExecutor{
 
 }
 
-if(typeof window!=='undefined')window.PianoMotionProfiles={resolve:motionProfile};
+if(typeof window!=='undefined')window.PianoMotionProfiles=Object.freeze({resolve:motionProfile,isFiveAxisFirmware,fiveRows,fivePositions});
 const section=document.querySelector('#p-play');
 if(!section) return;
 const card=document.createElement('div'); card.className='card';card.id='strictActionCard';
@@ -4976,11 +4791,11 @@ card.innerHTML=`<h2>带指法动作 JSON</h2>
   <progress id="strictActionProgress" value="0" max="1" aria-label="动作预览进度"></progress>
   <div id="strictActionTime" class="hint">0.00 秒</div>
   <div class="row"><button type="button" id="strictActionHardwareStart" class="primary">开始手套训练</button></div>
-  <p class="hint">训练使用每指完整校准行程，未加琴音；开始前必须确认穿戴与行程舒适。支持已核对的 2.2.4 / SC09 或 STS3032 固件；角色、校准、反馈或时序异常立即停止，不丢事件继续。遇到不适切断动力电源。原 MIDI 按钮仍只执行 MIDI。</p>
+  <p class="hint">训练使用每指完整校准行程，未加琴音；开始前必须确认穿戴与行程舒适。支持已核对的 2.2.4 和 2.2.5 固件，适用于 SC09 或 STS3032；角色、校准、反馈或时序异常立即停止，不丢事件继续。遇到不适切断动力电源。原 MIDI 按钮仍只执行 MIDI。</p>
 </div>`;
 section.prepend(card);
 const el=id=>document.getElementById(id);
-const names={1:'拇指',2:'食指',3:'中指',4:'无名指',5:'小指'};
+const names={1:'拇指按压',2:'食指',3:'中指',4:'无名指',5:'小指'};
 let parsed=null, rows=[], frame=0, started=0, loadGeneration=0;
 function stopPreview(){
   if(frame) cancelAnimationFrame(frame);

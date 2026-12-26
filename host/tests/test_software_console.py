@@ -19,7 +19,7 @@ SCORE = dict(version=1,hand='right',title='测试曲',duration_ms=200,
 def compact_state():
     return dict(v=1,a=1,i=0,m=0,s=3,t=1234,d=4567,q=150,k=5,h=40,r=1,o=1,e='none',
                 x=1,z=4,p=0,l='completed',la=901,pa=910,pm=920,ts=5000,mm=12,
-                f=[[1100+i,1200+i,20+i,52,31+i,-50+i,400+i,100+i,1] for i in range(6)])
+                f=[[1100+i,1200+i,20+i,52,31+i,-50+i,400+i,100+i,1] for i in range(5)])
 
 class FakeBridge:
     def __init__(self):
@@ -42,6 +42,13 @@ class FakeBridge:
 
 class Tests(unittest.TestCase):
     def setUp(self): self.bridge=FakeBridge();self.console=SoftwareConsole(self.bridge)
+    def test_five_key_layout_is_required_before_ready(self):
+        self.bridge.status=lambda:dict(bridge=1,connected=True)
+        for layout, online, ready in [('axes=5 first_id=1',5,True),('axes=5 first_id=1',4,False),
+                                      ('axes=5 first_id=2',5,False),('axes=6 first_id=1',6,False),('',5,False)]:
+            self.bridge.send=lambda cmd,**kw:dict(ok=True,lines=[
+                f'OK INFO software_protocol=1 calibrated=1 online={online} {layout}' if cmd=='INFO' else 'OK LIB INFO ready=1'])
+            self.assertEqual(self.console.status()['motion_ready'],ready)
     def test_list_capacity_titles(self):
         r=self.console.library();self.assertEqual(r['slots'][0]['title'],'测试曲');self.assertEqual(r['capacity']['max'],100)
     def test_state(self): self.assertEqual(self.console.state()['hold'],50)
@@ -58,7 +65,7 @@ class Tests(unittest.TestCase):
 
     def test_software_status_tolerates_locked_library_during_enrollment(self):
         self.bridge.status=lambda:dict(bridge=1,connected=True,port='COM9')
-        self.bridge.send=lambda cmd,**kw: {'ok':True,'lines':['OK INFO software_protocol=1 enroll_active=1 calibrated=1 online=0']} if cmd=='INFO' else {'ok':True,'lines':['ERR LIB enrollment_active']}
+        self.bridge.send=lambda cmd,**kw: {'ok':True,'lines':['OK INFO software_protocol=1 axes=5 first_id=1 enroll_active=1 calibrated=1 online=0']} if cmd=='INFO' else {'ok':True,'lines':['ERR LIB enrollment_active']}
         state=self.console.status()
         self.assertTrue(state['connected'])
         self.assertTrue(state['enrollment_active'])
@@ -67,7 +74,7 @@ class Tests(unittest.TestCase):
     def test_software_status_reports_files_readable_during_boot_servo_wait(self):
         self.bridge.status=lambda:dict(bridge=1,connected=True,port='COM9')
         info='OK LIB INFO ready=1 count=1 max=100 boot_wait_files=1 chunk_max=384'
-        self.bridge.send=lambda cmd,**kw: {'ok':True,'lines':['OK INFO software_protocol=1 enroll_active=1 calibrated=1 online=0' if cmd=='INFO' else info]}
+        self.bridge.send=lambda cmd,**kw: {'ok':True,'lines':['OK INFO software_protocol=1 axes=5 first_id=1 enroll_active=1 calibrated=1 online=0' if cmd=='INFO' else info]}
         state=self.console.status()
         self.assertTrue(state['enrollment_active'])
         self.assertTrue(state['library_during_wait'])
@@ -78,7 +85,7 @@ class Tests(unittest.TestCase):
         def response(cmd,**kwargs):
             if cmd=='INFO':
                 self.bridge.commands.append(cmd)
-                return dict(ok=True,lines=['OK INFO software_protocol=1 calibrated=1 online=6 enroll_active=0'])
+                return dict(ok=True,lines=['OK INFO software_protocol=1 axes=5 first_id=1 calibrated=1 online=5 enroll_active=0'])
             result=original(cmd,**kwargs)
             if cmd=='LIB INFO':result['lines'][0]+=' chunk_max=384'
             return result
@@ -113,7 +120,7 @@ class Tests(unittest.TestCase):
                 def response(cmd,**kwargs):
                     if cmd=='INFO':
                         self.bridge.commands.append(cmd)
-                        return dict(ok=True,lines=['OK INFO software_protocol=1 calibrated=1 online=6 enroll_active=0'])
+                        return dict(ok=True,lines=['OK INFO software_protocol=1 axes=5 first_id=1 calibrated=1 online=5 enroll_active=0'])
                     result=original(cmd,**kwargs)
                     if cmd=='LIB INFO' and capability is not None:
                         result['lines'][0]+=' chunk_max='+capability
@@ -140,8 +147,8 @@ class Tests(unittest.TestCase):
         self.assertTrue(result['hold_variable']);self.assertTrue(result['hold_adjustable'])
         self.assertEqual(result['test_mode'],'OFFHAND');self.assertEqual(result['recovery_mask'],4)
         self.assertEqual(result['model'],'STS3032-C001')
-        self.assertEqual(result['piano_ids'],[2,3,4,5,6]);self.assertEqual(result['thumb_pose_id'],1)
-        self.assertEqual(result['press_directions'],['min']*6)
+        self.assertEqual(result['piano_ids'],[1,2,3,4,5]);self.assertNotIn('thumb_pose_id',result)
+        self.assertEqual(result['press_directions'],['min']*5)
         self.assertEqual(result['direction_source'],'fixed_model')
         self.assertEqual(result['device_ms'],5000);self.assertEqual(result['moving_mask'],12)
         self.assertEqual(result['last_stop_reason'],'completed');self.assertEqual(result['last_stop_at_ms'],901)
@@ -168,27 +175,27 @@ class Tests(unittest.TestCase):
             for name in ('min','max','allowed_min','allowed_max','calibration_valid'):
                 self.assertIsNone(row[name])
     def test_calibration_range_and_margin_clamp_for_both_models(self):
-        sample=compact_state();sample.update(er=4095,b=[[100,3900,250,1]]*6)
+        sample=compact_state();sample.update(er=4095,b=[[100,3900,250,1]]*5)
         result=SoftwareConsole.expand_state(sample)
         self.assertEqual(result['encoder_range'],4095)
         self.assertEqual({k:result['feedback'][1][k] for k in ('min','max','allowed_min','allowed_max','calibration_valid')},
                          dict(min=100,max=3900,allowed_min=0,allowed_max=4095,calibration_valid=True))
-        sample.update(p=1,er=1023,b=[[10,990,50,1]]*6)
+        sample.update(p=1,er=1023,b=[[10,990,50,1]]*5)
         result=SoftwareConsole.expand_state(sample)
         self.assertEqual(result['encoder_range'],1023)
-        self.assertEqual((result['feedback'][5]['allowed_min'],result['feedback'][5]['allowed_max']),(0,1023))
+        self.assertEqual((result['feedback'][4]['allowed_min'],result['feedback'][4]['allowed_max']),(0,1023))
         del sample['er']
         self.assertEqual(SoftwareConsole.expand_state(sample)['encoder_range'],1023)
     def test_uncalibrated_axis_does_not_publish_fake_zero_range(self):
-        sample=compact_state();sample['b']=[[10,500,30,1]]*5+[[0,0,0,0]]
-        row=SoftwareConsole.expand_state(sample)['feedback'][5]
+        sample=compact_state();sample['b']=[[10,500,30,1]]*4+[[0,0,0,0]]
+        row=SoftwareConsole.expand_state(sample)['feedback'][4]
         self.assertFalse(row['calibration_valid'])
         for name in ('min','max','allowed_min','allowed_max'):
             self.assertIsNone(row[name])
     def test_uncalibrated_reversed_bounds_do_not_hide_live_feedback(self):
         for profile,encoder_range in ((0,4095),(1,1023)):
-            sample=compact_state();sample.update(p=profile,er=encoder_range,pv=63,
-                                                b=[[encoder_range,0,0,0]]*6)
+            sample=compact_state();sample.update(p=profile,er=encoder_range,pv=31,
+                                                b=[[encoder_range,0,0,0]]*5)
             result=SoftwareConsole.expand_state(sample)
             for index,row in enumerate(result['feedback']):
                 self.assertEqual(row['position'],1100+index)
@@ -256,10 +263,10 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):SoftwareConsole.expand_state(sample)
     def test_valid_calibration_requires_order_and_uses_integer_margin_exactly(self):
         for lo,hi in ((1800,1800),(2480,1667)):
-            sample=compact_state();sample['b']=[[lo,hi,121,1]]*6
+            sample=compact_state();sample['b']=[[lo,hi,121,1]]*5
             with self.assertRaises(ValueError):SoftwareConsole.expand_state(sample)
-        sample=compact_state();sample['b']=[[1667,2480,121,1]]*6
-        row=SoftwareConsole.expand_state(sample)['feedback'][5]
+        sample=compact_state();sample['b']=[[1667,2480,121,1]]*5
+        row=SoftwareConsole.expand_state(sample)['feedback'][4]
         self.assertEqual((row['allowed_min'],row['allowed_max']),(1546,2601))
     def test_invalid_optional_bounds_and_pattern_fields_rejected(self):
         for key,value in [('er',0),('er',True),('er',65536),('pt',3),('pt',True),('ps',-1),('pc','12'),('pf',True),('pf',2)]:
@@ -267,34 +274,34 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError,msg=key):SoftwareConsole.expand_state(sample)
         sample=compact_state();sample.update(ps=8,pc=7)
         with self.assertRaises(ValueError):SoftwareConsole.expand_state(sample)
-        invalid_rows=[[],[[10,500,20,1]]*5,[[10,500,20]]*6,
-                      [[10,500,20,True]]*6,[[500,10,20,1]]*6,[[10,4096,20,1]]*6,
-                      [[10,10,20,1]]*6,[[10,500,-1,1]]*6]
+        invalid_rows=[[],[[10,500,20,1]]*4,[[10,500,20,1]]*6,[[10,500,20]]*5,
+                      [[10,500,20,True]]*5,[[500,10,20,1]]*5,[[10,4096,20,1]]*5,
+                      [[10,10,20,1]]*5,[[10,500,-1,1]]*5]
         for rows in invalid_rows:
             sample=compact_state();sample['b']=rows
             with self.assertRaises(ValueError):SoftwareConsole.expand_state(sample)
     def test_position_validity_mask_preserved_and_old_packets_unknown(self):
-        sample=compact_state();sample['pv']=0b101001
+        sample=compact_state();sample['pv']=0b11001
         rows=SoftwareConsole.expand_state(sample)['feedback']
-        self.assertEqual([r['position_valid'] for r in rows],[True,False,False,True,False,True])
-        self.assertEqual([r['pos_valid'] for r in rows],[True,False,False,True,False,True])
+        self.assertEqual([r['position_valid'] for r in rows],[True,False,False,True,True])
+        self.assertEqual([r['pos_valid'] for r in rows],[True,False,False,True,True])
         sample['pv']=0
         self.assertFalse(any(r['position_valid'] for r in SoftwareConsole.expand_state(sample)['feedback']))
-        sample['pv']=63
+        sample['pv']=31
         self.assertTrue(all(r['position_valid'] for r in SoftwareConsole.expand_state(sample)['feedback']))
         del sample['pv']
         self.assertTrue(all(r['position_valid'] is None for r in SoftwareConsole.expand_state(sample)['feedback']))
     def test_position_timestamp_wrap_and_invalid_mask(self):
-        sample=compact_state();sample['ts']=4;sample['f'][0][2]=10;sample['pv']=63
+        sample=compact_state();sample['ts']=4;sample['f'][0][2]=10;sample['pv']=31
         self.assertEqual(SoftwareConsole.expand_state(sample)['feedback'][0]['position_sample_ms'],4294967290)
-        for invalid in (-1,64,True,'63'):
+        for invalid in (-1,32,63,64,True,'63'):
             sample['pv']=invalid
             with self.assertRaises(ValueError):SoftwareConsole.expand_state(sample)
     def test_compact_scs_profile_and_owner_flags(self):
         sample=compact_state();sample.update(p=1,a=0,r=0,o=2,x=0,m=1)
         result=SoftwareConsole.expand_state(sample)
         self.assertEqual(result['model'],'SC09');self.assertFalse(result['hold_adjustable'])
-        self.assertEqual(result['press_directions'],['min']*6)
+        self.assertEqual(result['press_directions'],['min']*5)
         self.assertEqual(result['owner'],'wifi');self.assertEqual(result['mode'],'train')
         self.assertFalse(result['active']);self.assertFalse(result['hold_variable'])
         self.assertEqual(result['test_mode'],'NORMAL')
@@ -313,7 +320,7 @@ class Tests(unittest.TestCase):
             sample=compact_state();sample[key]=value
             with self.assertRaises(ValueError,msg=key):SoftwareConsole.expand_state(sample)
     def test_compact_malformed_feedback_rows_rejected(self):
-        for malformed in ([], [[1]*9]*5, [[1]*8]*6, [[1]*9]*5+[[1]*8+[2]], [[1]*9]*5+[[1]*8+[True]]):
+        for malformed in ([], [[1]*9]*4, [[1]*9]*6, [[1]*8]*5, [[1]*9]*4+[[1]*8+[2]], [[1]*9]*4+[[1]*8+[True]]):
             sample=compact_state();sample['f']=malformed
             with self.assertRaises(ValueError):SoftwareConsole.expand_state(sample)
     def test_upload_crc_and_exact_chunks(self):
@@ -469,11 +476,11 @@ class HttpTests(unittest.TestCase):
             result=self.call('/api/state')
         self.assertTrue(result['ok']);self.assertTrue(result['active'])
         self.assertEqual(result['model'],'STS3032-C001')
-        self.assertEqual(result['feedback'][5]['id'],6)
-        self.assertEqual(result['feedback'][5]['position_age_ms'],25)
+        self.assertEqual(result['feedback'][4]['id'],5)
+        self.assertEqual(result['feedback'][4]['position_age_ms'],24)
         self.assertNotIn('f',result);self.assertNotIn('v',result)
     def test_http_pattern_state_includes_calibrated_waterlines(self):
-        sample=compact_state();sample.update(m=2,pt=1,ps=4,pc=20,pf=1,er=4095,b=[[1000,1800,120,1]]*6)
+        sample=compact_state();sample.update(m=2,pt=1,ps=4,pc=20,pf=1,er=4095,b=[[1000,1800,120,1]]*5)
         with patch.object(self.bridge,'send',return_value={'ok':True,'lines':['LIB_STATE '+json.dumps(sample),'OK LIB STATE']}):
             result=self.call('/api/state')
         self.assertEqual(result['mode'],'pattern');self.assertEqual(result['pattern_step'],4)

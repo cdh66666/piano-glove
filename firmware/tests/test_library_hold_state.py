@@ -10,6 +10,7 @@ source=(root.parent/'src/device_library.cpp').read_text(encoding='utf-8')
 compact=source[source.index('static String compactState(){'):source.index('static bool writeLimit(')]
 prefix=r'''
 #include "../src/library_hold.h"
+#include "../src/finger_layout.h"
 #include "../src/library_pattern.h"
 #include "../src/library_recovery.h"
 #include "../src/library_score_clock.h"
@@ -37,24 +38,23 @@ bool running=true,initializing=false,training=false,resistanceSupported=true,off
 bool patternRunning=false;librarypattern::Sequence patternSequence;
 libraryclock::WallClock scoreClock;int scoreLimit(){return -1;}uint32_t playedEventCount=7,count=10;
 void refreshIdlePositions(){}
-namespace glove{struct Slot{uint16_t lo=1000,hi=2000;bool valid=true;}slots[6];const Slot&slot(int s){return slots[s];}}
+namespace glove{struct Slot{uint8_t id=0;uint16_t lo=1000,hi=2000;bool valid=true;}slots[5];const Slot&slot(int s){return slots[s];}}
 bool calibrationValid(int s){return glove::slot(s).valid;}
 int currentSlot=7;uint32_t duration=6000,lastStopAt=100,lastPrepareMs=200,lastPoseMs=1;
-uint16_t tempo=150;uint8_t mask=9,hold=50,recoveryMask=0,movingMask=16,healthValidMask=63,positionValidMask=63;
+uint16_t tempo=150;uint8_t mask=9,hold=50,recoveryMask=0,movingMask=16,healthValidMask=31,positionValidMask=31;
 String owner="usb",failure="none",lastStopReason="stopped";
-int16_t actual[6]={2000,1800,1600,1400,1200,1000},currentRaw[6]={0,1,-2,3,4,5};
-uint16_t poseTargets[6]={2100,1900,1700,1500,1300,1100},appliedLimit[6]={1000,1000,500,500,1000,500};
-uint8_t volts[6]={50,50,50,50,50,50},temps[6]={32,32,32,32,32,32};
-uint32_t positionSampleMs[6]={990,990,990,990,990,990},healthSampleMs[6]={800,900,500,600,700,800};
+int16_t actual[5]={2000,1800,1600,1400,1200},currentRaw[5]={0,1,-2,3,4};
+uint16_t poseTargets[5]={2100,1900,1700,1500,1300},appliedLimit[5]={1000,1000,500,500,1000};
+uint8_t volts[5]={50,50,50,50,50},temps[5]={32,32,32,32,32};
+uint32_t positionSampleMs[5]={990,990,990,990,990},healthSampleMs[5]={800,900,500,600,700};
 '''
 harness=prefix+compact+r'''
 int main(){
- for(int original:{100,500,1000})for(int hold:{0,20,50,100})for(int slot=0;slot<6;++slot){
+ for(int original:{100,500,1000})for(int hold:{0,20,50,100})for(int slot=0;slot<5;++slot){
   assert(libraryhold::limit(original,slot,false,true,hold)==original);
   assert(libraryhold::enabled(slot,false,true,hold));
   assert(libraryhold::limit(original,slot,true,false,hold)==original);
-  if(slot==0)assert(libraryhold::limit(original,slot,false,false,hold)==original);
-  else{int reduced=original*hold/100;assert(libraryhold::limit(original,slot,false,false,hold)==(reduced?reduced:1));assert(libraryhold::enabled(slot,false,false,hold)==(hold!=0));}
+  {int reduced=original*hold/100;assert(libraryhold::limit(original,slot,false,false,hold)==(reduced?reduced:1));assert(libraryhold::enabled(slot,false,false,hold)==(hold!=0));}
  }
  // Release in motion remains full; only verified static arrival reduces output.
  assert(libraryhold::limit(1000,4,false,true,50)==1000);
@@ -80,7 +80,7 @@ for index,line in enumerate(lines):
     scs=index!=0
     assert state['v']==1 and state['p']==int(scs) and state['x']==int(scs)
     assert state['o']==(2 if scs else 1) and state['a']==1 and state['i']==0
-    assert state['pv']==(0 if index else 63) and state['mm']==16
+    assert state['pv']==(0 if index else 31) and state['mm']==16
     for flag in ['a','i','r','x','p','pf','cp']:
         assert type(state[flag]) is int and state[flag] in [0,1]
     assert state['m']==(2 if index==2 else 0)
@@ -88,8 +88,8 @@ for index,line in enumerate(lines):
     assert state['cp']==0 and state['cl']==-1 and state['si']==7 and state['sn']==10
     assert state['pt']==(2 if index==2 else 0) and state['ps']==0
     assert state['pc']==(12 if index==2 else 0) and state['pf']==int(index==2)
-    assert len(state['b'])==6 and all(row==[1000,2000,150,1] for row in state['b'])
-    assert len(state['f'])==6
+    assert len(state['b'])==5 and all(row==[1000,2000,150,1] for row in state['b'])
+    assert len(state['f'])==5
     for row in state['f']:
         assert len(row)==9 and all(type(value) is int for value in row)
         assert row[2]==10 and row[-1]==(0 if index else 1)
